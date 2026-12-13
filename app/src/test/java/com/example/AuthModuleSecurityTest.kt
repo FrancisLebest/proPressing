@@ -120,8 +120,8 @@ class AuthModuleSecurityTest {
     @Test
     fun platformSuperAdmin_isExclusivelyBoundToConfiguredEmail() {
         assertTrue(PlatformSuperAdminConfig.isPlatformSuperAdminEmail("lebest2london@gmail.com"))
-        assertTrue(PlatformSuperAdminConfig.isPlatformSuperAdminEmail("best2london@gmail.com"))
         assertTrue(PlatformSuperAdminConfig.isPlatformSuperAdminEmail("  LEBEST2LONDON@GMAIL.COM "))
+        assertFalse(PlatformSuperAdminConfig.isPlatformSuperAdminEmail("best2london@gmail.com"))
         assertFalse(PlatformSuperAdminConfig.isPlatformSuperAdminEmail("directeur@pressing.ci"))
 
         val company = CompanyConfig(companyName = "Pressing Élite", email = "directeur@pressing.ci")
@@ -134,14 +134,14 @@ class AuthModuleSecurityTest {
         )
         assertTrue(superAdminPrimary.isSuperAdmin)
 
-        val superAdminSecondary = RoleSessionResolver.resolveForUser(
+        val typoAdminAccount = RoleSessionResolver.resolveForUser(
             userEmail = "best2london@gmail.com",
             userPhone = "",
-            userDisplayName = "Super Admin",
+            userDisplayName = "Typo User",
             company = company,
             employees = emptyList()
         )
-        assertTrue(superAdminSecondary.isSuperAdmin)
+        assertFalse(typoAdminAccount.isSuperAdmin)
 
         val regularOwner = RoleSessionResolver.resolveForUser(
             userEmail = "directeur@pressing.ci",
@@ -190,7 +190,7 @@ class AuthModuleSecurityTest {
     fun adminProvisioningPolicy_blocksReleaseCredentialsAndRejectsUnauthorizedEmails() {
         val releaseSource = object : AdminBootstrapCredentialSource {
             override fun isClientBootstrapAllowed(): Boolean = false
-            override fun superAdminEmail(): String = "best2london@gmail.com"
+            override fun superAdminEmail(): String = "lebest2london@gmail.com"
             override fun superAdminPassword(): String = "SyntheticStrongTest#2026!"
         }
         assertEquals(
@@ -216,6 +216,14 @@ class AuthModuleSecurityTest {
         val unauthorizedResult = AdminProvisioningManager(credentialSource = unauthorizedEmailSource).evaluatePreFlightPolicy()
         assertTrue(unauthorizedResult is AdminBootstrapResult.UnauthorizedEmailRejected)
 
+        val typoEmailSource = object : AdminBootstrapCredentialSource {
+            override fun isClientBootstrapAllowed(): Boolean = true
+            override fun superAdminEmail(): String = "best2london@gmail.com"
+            override fun superAdminPassword(): String = "SyntheticStrongTest#2026!"
+        }
+        val typoResult = AdminProvisioningManager(credentialSource = typoEmailSource).evaluatePreFlightPolicy()
+        assertTrue(typoResult is AdminBootstrapResult.UnauthorizedEmailRejected)
+
         val weakPasswordSource = object : AdminBootstrapCredentialSource {
             override fun isClientBootstrapAllowed(): Boolean = true
             override fun superAdminEmail(): String = "lebest2london@gmail.com"
@@ -230,13 +238,6 @@ class AuthModuleSecurityTest {
             override fun superAdminPassword(): String = "SyntheticStrongTest#2026!"
         }
         assertNull(AdminProvisioningManager(credentialSource = validPrimaryAdminSource).evaluatePreFlightPolicy())
-
-        val validSecondaryAdminSource = object : AdminBootstrapCredentialSource {
-            override fun isClientBootstrapAllowed(): Boolean = true
-            override fun superAdminEmail(): String = "best2london@gmail.com"
-            override fun superAdminPassword(): String = "SyntheticStrongTest#2026!"
-        }
-        assertNull(AdminProvisioningManager(credentialSource = validSecondaryAdminSource).evaluatePreFlightPolicy())
     }
 
     @Test
@@ -247,17 +248,25 @@ class AuthModuleSecurityTest {
             AdminBootstrap.evaluatePreFlightGuard(
                 allowClientBootstrap = false,
                 currentUserUid = "super_uid_1",
-                currentUserEmail = "best2london@gmail.com"
+                currentUserEmail = "lebest2london@gmail.com"
             )
         )
 
-        // Unauthenticated or non-super-admin session must be skipped even in debug mode
+        // Unauthenticated, typo, or non-super-admin session must be skipped even in debug mode
         assertEquals(
             AdminRecordBootstrapResult.SkippedUnauthorizedSession,
             AdminBootstrap.evaluatePreFlightGuard(
                 allowClientBootstrap = true,
                 currentUserUid = null,
                 currentUserEmail = null
+            )
+        )
+        assertEquals(
+            AdminRecordBootstrapResult.SkippedUnauthorizedSession,
+            AdminBootstrap.evaluatePreFlightGuard(
+                allowClientBootstrap = true,
+                currentUserUid = "typo_uid",
+                currentUserEmail = "best2london@gmail.com"
             )
         )
         assertEquals(
@@ -274,13 +283,13 @@ class AuthModuleSecurityTest {
             AdminBootstrap.evaluatePreFlightGuard(
                 allowClientBootstrap = true,
                 currentUserUid = "super_uid_1",
-                currentUserEmail = "best2london@gmail.com"
+                currentUserEmail = "lebest2london@gmail.com"
             )
         )
 
         // Verify metadata payload keys align 1:1 with firestore.rules /admins/{adminId}
         val payload = AdminBootstrap.buildAdminDocumentPayload(createdByUid = "super_uid_1")
-        assertEquals("best2london@gmail.com", payload["email"])
+        assertEquals("lebest2london@gmail.com", payload["email"])
         assertEquals("SUPER_ADMIN", payload["role"])
         assertEquals(true, payload["active"])
         assertEquals("CLIENT_DEBUG_BOOTSTRAP", payload["provider"])
@@ -291,6 +300,51 @@ class AuthModuleSecurityTest {
                 "bootstrapSource", "createdByUid", "createdAt", "updatedAt"
             ),
             payload.keys
+        )
+
+        // Account initialization guard must strictly block release builds
+        val validDebugCreds = object : AdminBootstrapCredentialSource {
+            override fun isClientBootstrapAllowed(): Boolean = true
+            override fun superAdminEmail(): String = "lebest2london@gmail.com"
+            override fun superAdminPassword(): String = "SyntheticStrongTest#2026!"
+        }
+        assertEquals(
+            AdminRecordBootstrapResult.SkippedInProductionBuild,
+            AdminBootstrap.evaluateAccountInitializationGuard(
+                allowClientBootstrap = false,
+                credentialSource = validDebugCreds
+            )
+        )
+        assertNull(
+            AdminBootstrap.evaluateAccountInitializationGuard(
+                allowClientBootstrap = true,
+                credentialSource = validDebugCreds
+            )
+        )
+
+        val missingCreds = object : AdminBootstrapCredentialSource {
+            override fun isClientBootstrapAllowed(): Boolean = true
+            override fun superAdminEmail(): String = ""
+            override fun superAdminPassword(): String = ""
+        }
+        assertEquals(
+            AdminRecordBootstrapResult.SkippedMissingDebugCredentials,
+            AdminBootstrap.evaluateAccountInitializationGuard(
+                allowClientBootstrap = true,
+                credentialSource = missingCreds
+            )
+        )
+
+        val weakDebugCreds = object : AdminBootstrapCredentialSource {
+            override fun isClientBootstrapAllowed(): Boolean = true
+            override fun superAdminEmail(): String = "lebest2london@gmail.com"
+            override fun superAdminPassword(): String = "123"
+        }
+        assertTrue(
+            AdminBootstrap.evaluateAccountInitializationGuard(
+                allowClientBootstrap = true,
+                credentialSource = weakDebugCreds
+            ) is AdminRecordBootstrapResult.Error
         )
     }
 }

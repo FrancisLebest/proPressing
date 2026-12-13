@@ -1,0 +1,1435 @@
+Le Super-Admin est responsable de l'administration technique, commerciale et opérationnelle de GESTION PRO AFRICA.
+2.1. Tableau de bord général — 20 fonctionnalités
+- SA01 — Nombre total d'entreprises inscrites.
+- SA02 — Nombre d'entreprises actives.
+- SA03 — Nombre d'entreprises suspendues.
+- SA04 — Nombre d'entreprises en période d'essai.
+- SA05 — Nombre d'abonnements expirés.
+- SA06 — Nombre d'utilisateurs inscrits.
+- SA07 — Nombre d'utilisateurs actifs.
+- SA08 — Nombre total d'agences.
+- SA09 — Revenus journaliers du SaaS.
+- SA10 — Revenus mensuels du SaaS.
+- SA11 — Revenus annuels du SaaS.
+- SA12 — Revenus mensuels récurrents (MRR).
+- SA13 — Revenus annuels récurrents (ARR).
+- SA14 — Taux de renouvellement.
+- SA15 — Taux de désabonnement.
+- SA16 — Taux de conversion des périodes d'essai.
+- SA17 — Graphique d'évolution des inscriptions.
+- SA18 — Répartition géographique des entreprises.
+- SA19 — Activités récentes de la plateforme.
+- SA20 — Alertes administratives et techniques.
+2.2. Gestion des entreprises — 20 fonctionnalités
+- SA21 — Liste de toutes les entreprises.
+- SA22 — Recherche avancée.
+- SA23 — Filtrage par pays.
+- SA24 — Filtrage par ville.
+- SA25 — Filtrage par secteur d'activité.
+- SA26 — Filtrage par abonnement.
+- SA27 — Création administrative d'entreprise.
+- SA28 — Consultation du profil administratif.
+- SA29 — Modification des informations administratives.
+- SA30 — Validation des nouvelles inscriptions.
+- SA31 — Vérification des documents professionnels.
+- SA32 — Activation d'entreprise.
+- SA33 — Suspension d'entreprise.
+- SA34 — Réactivation d'entreprise.
+- SA35 — Archivage d'entreprise.
+- SA36 — Procédure de suppression définitive contrôlée.
+- SA37 — Consultation des agences enregistrées.
+- SA38 — Consultation des quotas utilisés.
+- SA39 — Transfert sécurisé de propriété.
+- SA40 — Historique administratif de l'entreprise.
+2.3. Gestion des utilisateurs — 15 fonctionnalités
+- SA41 — Liste globale des comptes.
+- SA42 — Recherche d'utilisateurs.
+- SA43 — Filtrage par rôle.
+- SA44 — Filtrage par entreprise.
+- SA45 — Consultation du statut des comptes.
+- SA46 — Activation de compte.
+- SA47 — Suspension de compte.
+- SA48 — Réactivation de compte.
+- SA49 — Révocation des sessions.
+- SA50 — Déclenchement d'une récupération de compte.
+- SA51 — Gestion des comptes non vérifiés.
+- SA52 — Détection des comptes suspects.
+- SA53 — Consultation des événements de connexion.
+- SA54 — Provisionnement sécurisé d'un Super-Admin.
+- SA55 — Gestion des demandes de suppression de compte.
+2.4. Gestion des abonnements — 20 fonctionnalités
+- SA56 — Création de forfait.
+- SA57 — Modification de forfait.
+- SA58 — Activation de forfait.
+- SA59 — Désactivation de forfait.
+- SA60 — Configuration des prix mensuels.
+- SA61 — Configuration des prix annuels.
+- SA62 — Configuration des périodes d'essai.
+- SA63 — Configuration des quotas utilisateurs.
+- SA64 — Configuration des quotas agences.
+- SA65 — Configuration des quotas de stockage.
+- SA66 — Configuration des modules inclus.
+- SA67 — Gestion des modules supplémentaires.
+- SA68 — Gestion des promotions.
+- SA69 — Création de codes promotionnels.
+- SA70 — Attribution d'un abonnement.
+- SA71 — Prolongation exceptionnelle.
+- SA72 — Suspension d'abonnement.
+- SA73 — Gestion des renouvellements.
+- SA74 — Historique des changements de forfait.
+- SA75 — Configuration des délais de grâce.
+Exemple de forfaits configurables
+PRO
+8 000 F
+FCFA / mois
+Gestion des commandes
+
+Gestion des clients
+
+Caisse et paiements
+
+Reçus et factures
+
+Gestion des gestionnaires
+
+Rapports standards
+
+
+
+BUSINESS
+15 000 F
+FCFA / mois
+Toutes les fonctions Pro
+
+Gestion multi-agences
+
+Comptabilité avancée
+
+Intelligence artificielle
+
+Rapports avancés
+
+Automatisations et intégrations
+
+
+
+
+La répartition des fonctionnalités entre les forfaits est une proposition configurable, et non une limitation définitive.
+2.5. Finances du SaaS — 15 fonctionnalités
+- SA76 — Liste des paiements d'abonnement.
+- SA77 — Suivi des paiements Wave.
+- SA78 — Suivi des paiements Orange Money.
+- SA79 — Suivi des paiements MTN Money.
+- SA80 — Suivi des paiements Moov Money.
+- SA81 — Vérification des transactions.
+- SA82 — Gestion des paiements échoués.
+- SA83 — Gestion des paiements en attente.
+- SA84 — Rapprochement des transactions.
+- SA85 — Gestion des remboursements SaaS.
+- SA86 — Factures d'abonnement.
+- SA87 — Suivi des commissions de paiement.
+- SA88 — Exportation des transactions.
+- SA89 — Rapports financiers SaaS.
+- SA90 — Configuration des passerelles de paiement.
+2.6. Gestion des modules métiers — 15 fonctionnalités
+- SA91 — Création d'un module métier.
+- SA92 — Activation d'un module.
+- SA93 — Désactivation d'un module.
+- SA94 — Gestion du module Pressing.
+- SA95 — Gestion du module Laverie.
+- SA96 — Gestion du module Blanchisserie.
+- SA97 — Gestion des futurs secteurs commerciaux.
+- SA98 — Configuration des fonctionnalités par module.
+- SA99 — Gestion des dépendances entre modules.
+- SA100 — Attribution des modules aux forfaits.
+- SA101 — Activation par entreprise.
+- SA102 — Gestion des versions.
+- SA103 — Déploiement progressif de fonctionnalités.
+- SA104 — Gestion des Feature Flags.
+- SA105 — Historique des modifications.
+2.7. Intelligence artificielle — 15 fonctionnalités
+- SA106 — Configuration des fournisseurs IA.
+- SA107 — Gestion des modèles IA.
+- SA108 — Gestion des agents intelligents.
+- SA109 — Génération assistée de modules métiers.
+- SA110 — Génération de modèles de formulaires.
+- SA111 — Génération de rapports.
+- SA112 — Gestion des prompts système.
+- SA113 — Suivi des consommations IA.
+- SA114 — Configuration des quotas IA.
+- SA115 — Contrôle des coûts IA.
+- SA116 — Historique des requêtes autorisées.
+- SA117 — Analyse des erreurs IA.
+- SA118 — Activation de l'IA par abonnement.
+- SA119 — Validation des fonctionnalités générées.
+- SA120 — Désactivation d'urgence d'un agent IA.
+Les fonctionnalités générées par IA doivent être validées et testées avant leur activation en production.
+2.8. Assistance et communication — 15 fonctionnalités
+- SA121 — Gestion des tickets d'assistance.
+- SA122 — Affectation des tickets.
+- SA123 — Réponse aux tickets.
+- SA124 — Gestion des priorités.
+- SA125 — Historique des conversations.
+- SA126 — Base de connaissances.
+- SA127 — Gestion des FAQ.
+- SA128 — Publication d'annonces.
+- SA129 — Notifications globales.
+- SA130 — Notifications ciblées par entreprise.
+- SA131 — Notifications par pays.
+- SA132 — Campagnes e-mail.
+- SA133 — Campagnes SMS.
+- SA134 — Notifications push Firebase.
+- SA135 — Sessions d'assistance temporaires et auditées.
+2.9. Sécurité et supervision — 20 fonctionnalités
+- SA136 — Journaux d'audit globaux.
+- SA137 — Historique des connexions.
+- SA138 — Détection des tentatives d'intrusion.
+- SA139 — Surveillance des accès suspects.
+- SA140 — Gestion des restrictions IP.
+- SA141 — Gestion de l'authentification multifacteur.
+- SA142 — Surveillance Firebase.
+- SA143 — Surveillance des API.
+- SA144 — Surveillance des Cloud Functions.
+- SA145 — Surveillance des erreurs Crashlytics.
+- SA146 — Surveillance des performances.
+- SA147 — Surveillance des coûts Firebase.
+- SA148 — Gestion des sauvegardes.
+- SA149 — Restauration contrôlée des données.
+- SA150 — Gestion des incidents.
+- SA151 — Activation du mode maintenance.
+- SA152 — Configuration des versions minimales Android.
+- SA153 — Gestion des mises à jour obligatoires.
+- SA154 — Configuration de la rétention des données.
+- SA155 — Gestion des incidents de confidentialité.
+2.10. Paramètres généraux — 15 fonctionnalités
+- SA156 — Identité visuelle du SaaS.
+- SA157 — Gestion du logo.
+- SA158 — Gestion des pays.
+- SA159 — Gestion des villes.
+- SA160 — Gestion des langues.
+- SA161 — Gestion des devises.
+- SA162 — Configuration des fuseaux horaires.
+- SA163 — Configuration des modèles de notifications.
+- SA164 — Configuration des modèles de factures SaaS.
+- SA165 — Conditions générales d'utilisation.
+- SA166 — Politique de confidentialité.
+- SA167 — Configuration des intégrations externes.
+- SA168 — Gestion des versions Android.
+- SA169 — Configuration des paramètres d'inscription.
+- SA170 — Exportation des rapports administratifs.
+Total Super-Admin : 170 fonctionnalités.
+3. Tableau de bord ADMIN PRESSING
+
+
+
+
+
+
+
+
+g2.com
+
+
+Référence visuelle de l'espace administrateur d'entreprise.L'Admin Pressing est le propriétaire ou responsable principal de l'entreprise. Il pilote toutes ses activités, dans les limites de son abonnement.
+3.1. Tableau de bord décisionnel — 20 fonctionnalités
+- AP01 — Commandes du jour.
+- AP02 — Commandes en cours.
+- AP03 — Commandes terminées.
+- AP04 — Commandes en retard.
+- AP05 — Commandes non récupérées.
+- AP06 — Nombre de clients.
+- AP07 — Nouveaux clients.
+- AP08 — Nombre d'articles déposés.
+- AP09 — Nombre d'articles traités.
+- AP10 — Chiffre d'affaires journalier.
+- AP11 — Chiffre d'affaires mensuel.
+- AP12 — Chiffre d'affaires annuel.
+- AP13 — Encaissements.
+- AP14 — Dépenses.
+- AP15 — Créances clients.
+- AP16 — Bénéfices calculés.
+- AP17 — Graphiques financiers.
+- AP18 — Performances des agences.
+- AP19 — Performances des employés.
+- AP20 — Alertes et actions rapides.
+3.2. Gestion des commandes — 30 fonctionnalités
+- AP21 — Création d'une commande.
+- AP22 — Sélection du client.
+- AP23 — Création rapide d'un client.
+- AP24 — Génération du numéro de commande.
+- AP25 — Ajout de plusieurs articles.
+- AP26 — Sélection des prestations.
+- AP27 — Saisie des quantités.
+- AP28 — Tarification à la pièce.
+- AP29 — Tarification au kilogramme.
+- AP30 — Calcul automatique des montants.
+- AP31 — Application de remises.
+- AP32 — Application des frais express.
+- AP33 — Application des frais de livraison.
+- AP34 — Photographies avant traitement.
+- AP35 — Photographies après traitement.
+- AP36 — Enregistrement des défauts.
+- AP37 — Enregistrement des taches.
+- AP38 — Observations particulières.
+- AP39 — Date et heure de dépôt.
+- AP40 — Date et heure de restitution.
+- AP41 — Gestion des priorités.
+- AP42 — Modification contrôlée des commandes.
+- AP43 — Duplication de commande.
+- AP44 — Annulation contrôlée.
+- AP45 — Archivage.
+- AP46 — Recherche et filtrage.
+- AP47 — Génération de code QR.
+- AP48 — Impression des étiquettes.
+- AP49 — Historique des modifications.
+- AP50 — Exportation des commandes.
+3.3. Gestion des articles, services et tarifs — 20 fonctionnalités
+- AP51 — Création de catégories.
+- AP52 — Création d'articles.
+- AP53 — Modification d'articles.
+- AP54 — Ajout de photographies.
+- AP55 — Activation d'articles.
+- AP56 — Désactivation d'articles.
+- AP57 — Création de prestations.
+- AP58 — Lavage simple.
+- AP59 — Repassage simple.
+- AP60 — Lavage et repassage.
+- AP61 — Nettoyage à sec.
+- AP62 — Détachage.
+- AP63 — Blanchiment.
+- AP64 — Services personnalisés.
+- AP65 — Tarifs standards.
+- AP66 — Tarifs express.
+- AP67 — Tarifs professionnels.
+- AP68 — Tarifs par agence.
+- AP69 — Promotions.
+- AP70 — Historique des tarifs.
+3.4. Gestion de l'atelier et production — 25 fonctionnalités
+Circuit de traitement des vêtements
+1. Réception
+   Identification, photos et étiquetage
+2. Tri
+   Couleurs, matières et types de traitement
+3. Détachage
+   Traitement préalable des taches
+4. Lavage ou nettoyage à sec
+   Selon la prestation sélectionnée
+5. Séchage
+   Contrôle des conditions de séchage
+6. Repassage
+   Finition et mise en forme
+7. Contrôle qualité
+   Validation ou demande de reprise
+8. Emballage
+   Protection et préparation des articles
+9. Commande prête
+   Notification au client
+10. Restitution
+    Remise et confirmation de réception
+
+- AP71 — Tableau Kanban de production.
+- AP72 — Affectation des tâches.
+- AP73 — Planification des traitements.
+- AP74 — Réception des vêtements.
+- AP75 — Tri des vêtements.
+- AP76 — Gestion du détachage.
+- AP77 — Gestion du lavage.
+- AP78 — Gestion du nettoyage à sec.
+- AP79 — Gestion du séchage.
+- AP80 — Gestion du repassage.
+- AP81 — Gestion de l'emballage.
+- AP82 — Contrôle qualité.
+- AP83 — Validation des articles.
+- AP84 — Demande de retraitement.
+- AP85 — Gestion des articles endommagés.
+- AP86 — Gestion des articles perdus.
+- AP87 — Gestion des incidents.
+- AP88 — Suivi des délais.
+- AP89 — Scan QR atelier.
+- AP90 — Historique des traitements.
+- AP91 — Gestion des machines.
+- AP92 — Planification de maintenance.
+- AP93 — Suivi des pannes.
+- AP94 — Mesure de la productivité.
+- AP95 — Validation de restitution.
+3.5. Gestion des clients — 20 fonctionnalités
+- AP96 — Liste des clients.
+- AP97 — Création de client.
+- AP98 — Modification de client.
+- AP99 — Profil client.
+- AP100 — Photographie facultative.
+- AP101 — Contacts multiples.
+- AP102 — Adresses multiples.
+- AP103 — Historique des commandes.
+- AP104 — Historique des paiements.
+- AP105 — Suivi des créances.
+- AP106 — Catégorisation des clients.
+- AP107 — Clients VIP.
+- AP108 — Programme de fidélité.
+- AP109 — Points de fidélité.
+- AP110 — Récompenses.
+- AP111 — Réclamations.
+- AP112 — Satisfaction client.
+- AP113 — Notifications personnalisées.
+- AP114 — Importation et exportation des clients.
+- AP115 — Archivage et gestion des demandes de confidentialité.
+3.6. Caisse et paiements — 25 fonctionnalités
+- AP116 — Ouverture de caisse.
+- AP117 — Fermeture de caisse.
+- AP118 — Fonds de caisse.
+- AP119 — Encaissement en espèces.
+- AP120 — Encaissement Wave.
+- AP121 — Encaissement Orange Money.
+- AP122 — Encaissement MTN Money.
+- AP123 — Encaissement Moov Money.
+- AP124 — Paiement bancaire.
+- AP125 — Paiement intégral.
+- AP126 — Paiement partiel.
+- AP127 — Paiement mixte.
+- AP128 — Paiement différé.
+- AP129 — Calcul du reste à payer.
+- AP130 — Gestion des avances.
+- AP131 — Décaissement.
+- AP132 — Transfert de caisse.
+- AP133 — Remboursement contrôlé.
+- AP134 — Validation des remboursements.
+- AP135 — Vérification des transactions.
+- AP136 — Rapprochement des paiements.
+- AP137 — Gestion des écarts de caisse.
+- AP138 — Historique des transactions.
+- AP139 — Rapport journalier de caisse.
+- AP140 — Exportation des opérations.
+3.7. Reçus et facturation — 15 fonctionnalités
+- AP141 — Génération de reçu de dépôt.
+- AP142 — Génération de reçu de paiement.
+- AP143 — Génération de facture.
+- AP144 — Numérotation automatique.
+- AP145 — Personnalisation du logo.
+- AP146 — Personnalisation des coordonnées.
+- AP147 — Configuration des conditions de restitution.
+- AP148 — Format A4.
+- AP149 — Format A5.
+- AP150 — Format thermique 58 mm.
+- AP151 — Format thermique 80 mm.
+- AP152 — Impression Bluetooth compatible.
+- AP153 — Partage WhatsApp.
+- AP154 — Exportation PDF et envoi par e-mail.
+- AP155 — Gestion des avoirs et duplicatas.
+3.8. Comptabilité et finances — 25 fonctionnalités
+- AP156 — Tableau de bord comptable.
+- AP157 — Plan comptable.
+- AP158 — Journal des ventes.
+- AP159 — Journal des achats.
+- AP160 — Journal de caisse.
+- AP161 — Journal de banque.
+- AP162 — Écritures comptables.
+- AP163 — Recettes.
+- AP164 — Dépenses.
+- AP165 — Catégories de dépenses.
+- AP166 — Charges fixes.
+- AP167 — Charges variables.
+- AP168 — Créances clients.
+- AP169 — Dettes fournisseurs.
+- AP170 — Gestion des immobilisations.
+- AP171 — Gestion des amortissements.
+- AP172 — Grand livre.
+- AP173 — Balance générale.
+- AP174 — Bilan.
+- AP175 — Compte de résultat.
+- AP176 — Tableau de trésorerie.
+- AP177 — Gestion des taxes.
+- AP178 — Clôture comptable.
+- AP179 — Analyse de rentabilité.
+- AP180 — Exportation des états financiers.
+Prévoir une comptabilité conforme au référentiel SYSCOHADA applicable à l'entreprise, après validation des règles par un professionnel comptable.
+3.9. Gestion des stocks et fournisseurs — 20 fonctionnalités
+- AP181 — Catalogue des produits.
+- AP182 — Création de produit.
+- AP183 — Catégories de produits.
+- AP184 — Gestion des détergents.
+- AP185 — Gestion des détachants.
+- AP186 — Gestion des emballages.
+- AP187 — Gestion des cintres.
+- AP188 — Entrées de stock.
+- AP189 — Sorties de stock.
+- AP190 — Transferts entre agences.
+- AP191 — Inventaires.
+- AP192 — Ajustements.
+- AP193 — Alertes de stock faible.
+- AP194 — Suivi des consommations.
+- AP195 — Valorisation des stocks.
+- AP196 — Gestion des fournisseurs.
+- AP197 — Commandes fournisseurs.
+- AP198 — Réception des achats.
+- AP199 — Historique des mouvements.
+- AP200 — Rapports de stock.
+3.10. Gestion du personnel — 20 fonctionnalités
+- AP201 — Création d'employé.
+- AP202 — Profil employé.
+- AP203 — Modification des informations.
+- AP204 — Affectation à une agence.
+- AP205 — Gestion des postes.
+- AP206 — Gestion des contrats.
+- AP207 — Planning de travail.
+- AP208 — Pointage.
+- AP209 — Présences.
+- AP210 — Absences.
+- AP211 — Retards.
+- AP212 — Congés.
+- AP213 — Heures supplémentaires.
+- AP214 — Salaires.
+- AP215 — Primes.
+- AP216 — Commissions.
+- AP217 — Avances sur salaire.
+- AP218 — Évaluation des performances.
+- AP219 — Historique des activités.
+- AP220 — Désactivation d'employé.
+3.11. Gestion des gestionnaires et permissions — 25 fonctionnalités
+- AP221 — Création de gestionnaire.
+- AP222 — Invitation de gestionnaire.
+- AP223 — Activation de compte.
+- AP224 — Suspension de compte.
+- AP225 — Réactivation de compte.
+- AP226 — Attribution des agences.
+- AP227 — Attribution des modules.
+- AP228 — Autorisation de consultation.
+- AP229 — Autorisation de création.
+- AP230 — Autorisation de modification.
+- AP231 — Autorisation d'archivage.
+- AP232 — Autorisation d'impression.
+- AP233 — Autorisation d'exportation.
+- AP234 — Autorisation d'encaissement.
+- AP235 — Autorisation de décaissement.
+- AP236 — Autorisation de remise.
+- AP237 — Limite de remise.
+- AP238 — Limite de remboursement.
+- AP239 — Limite de dépenses.
+- AP240 — Restrictions horaires.
+- AP241 — Permissions temporaires.
+- AP242 — Profils de permissions.
+- AP243 — Gestion des demandes d'approbation.
+- AP244 — Révocation des sessions.
+- AP245 — Historique des modifications des droits.
+3.12. Gestion multi-agences — 15 fonctionnalités
+- AP246 — Création d'agence.
+- AP247 — Modification d'agence.
+- AP248 — Géolocalisation.
+- AP249 — Gestion des contacts.
+- AP250 — Gestion des horaires.
+- AP251 — Gestion des responsables.
+- AP252 — Affectation des employés.
+- AP253 — Gestion des stocks par agence.
+- AP254 — Gestion des caisses par agence.
+- AP255 — Gestion des tarifs par agence.
+- AP256 — Transfert de commandes.
+- AP257 — Transfert de produits.
+- AP258 — Comparaison des performances.
+- AP259 — Rapports consolidés.
+- AP260 — Désactivation d'agence.
+3.13. Gestion des collectes et livraisons — 15 fonctionnalités
+- AP261 — Planification des collectes.
+- AP262 — Planification des livraisons.
+- AP263 — Gestion des adresses.
+- AP264 — Gestion des zones.
+- AP265 — Configuration des frais.
+- AP266 — Affectation des livreurs.
+- AP267 — Géolocalisation autorisée.
+- AP268 — Suivi des livraisons.
+- AP269 — Notifications clients.
+- AP270 — Preuve photographique.
+- AP271 — Signature électronique.
+- AP272 — Code de confirmation.
+- AP273 — Gestion des incidents.
+- AP274 — Historique des livraisons.
+- AP275 — Rapports de livraison.
+3.14. Marketing et fidélisation — 15 fonctionnalités
+- AP276 — Campagnes promotionnelles.
+- AP277 — Coupons de réduction.
+- AP278 — Codes promotionnels.
+- AP279 — Programme de parrainage.
+- AP280 — Cartes de fidélité.
+- AP281 — Offres personnalisées.
+- AP282 — Campagnes SMS.
+- AP283 — Campagnes WhatsApp via intégration autorisée.
+- AP284 — Campagnes e-mail.
+- AP285 — Notifications push.
+- AP286 — Rappels de retrait.
+- AP287 — Relance des clients inactifs.
+- AP288 — Relance des impayés.
+- AP289 — Enquêtes de satisfaction.
+- AP290 — Analyse des campagnes.
+3.15. Intelligence artificielle — 15 fonctionnalités
+- AP291 — Assistant IA de gestion.
+- AP292 — Analyse du chiffre d'affaires.
+- AP293 — Prévisions des ventes.
+- AP294 — Prévisions de fréquentation.
+- AP295 — Prévisions des stocks.
+- AP296 — Suggestions tarifaires.
+- AP297 — Détection d'anomalies financières.
+- AP298 — Analyse des dépenses.
+- AP299 — Analyse des performances.
+- AP300 — Génération de rapports.
+- AP301 — Génération de messages clients.
+- AP302 — Suggestions marketing.
+- AP303 — Assistance à la planification.
+- AP304 — Suggestions de fonctionnalités personnalisées.
+- AP305 — Recommandations de rentabilité.
+3.16. Rapports et statistiques — 15 fonctionnalités
+- AP306 — Rapport des commandes.
+- AP307 — Rapport des ventes.
+- AP308 — Rapport des paiements.
+- AP309 — Rapport des dépenses.
+- AP310 — Rapport des bénéfices.
+- AP311 — Rapport des créances.
+- AP312 — Rapport des clients.
+- AP313 — Rapport des prestations.
+- AP314 — Rapport des employés.
+- AP315 — Rapport des agences.
+- AP316 — Rapport des stocks.
+- AP317 — Rapport des livraisons.
+- AP318 — Comparaison des périodes.
+- AP319 — Exportation Excel.
+- AP320 — Exportation PDF.
+3.17. Abonnement et paramètres — 20 fonctionnalités
+- AP321 — Consultation de l'abonnement.
+- AP322 — Renouvellement.
+- AP323 — Changement de forfait.
+- AP324 — Achat de modules.
+- AP325 — Historique des paiements SaaS.
+- AP326 — Factures d'abonnement.
+- AP327 — Consultation des quotas.
+- AP328 — Paramètres de l'entreprise.
+- AP329 — Gestion du logo.
+- AP330 — Configuration des horaires.
+- AP331 — Configuration des contacts.
+- AP332 — Configuration des notifications.
+- AP333 — Configuration des reçus.
+- AP334 — Configuration des moyens de paiement.
+- AP335 — Paramètres de sécurité.
+- AP336 — Authentification multifacteur.
+- AP337 — Journaux d'audit de l'entreprise.
+- AP338 — Exportation des données autorisées.
+- AP339 — Gestion du portail client.
+- AP340 — Assistance technique.
+Total Admin Pressing : 340 fonctionnalités.
+4. Tableau de bord GESTIONNAIRE PRESSING
+
+
+
+
+
+
+
+
+washly.id
+
+
+Référence visuelle de l'espace opérationnel du gestionnaire.Le gestionnaire est un utilisateur opérationnel créé ou invité par l'Admin Pressing.
+
+Il ne possède pas automatiquement tous les droits. Son tableau de bord est construit dynamiquement à partir des autorisations accordées.
+4.1. Tableau de bord opérationnel — 10 fonctionnalités
+- GP01 — Commandes autorisées du jour.
+- GP02 — Commandes assignées.
+- GP03 — Commandes en cours.
+- GP04 — Commandes prêtes.
+- GP05 — Commandes en retard.
+- GP06 — Tâches assignées.
+- GP07 — Notifications personnelles.
+- GP08 — Activités personnelles.
+- GP09 — Indicateurs de performance personnelle.
+- GP10 — Actions rapides autorisées.
+4.2. Gestion des commandes — 20 fonctionnalités
+- GP11 — Création de commande.
+- GP12 — Recherche de commande.
+- GP13 — Consultation des commandes autorisées.
+- GP14 — Sélection du client.
+- GP15 — Création rapide de client.
+- GP16 — Ajout d'articles.
+- GP17 — Sélection des prestations.
+- GP18 — Saisie des quantités.
+- GP19 — Consultation des tarifs.
+- GP20 — Calcul automatique du montant.
+- GP21 — Saisie des observations.
+- GP22 — Photographies des vêtements.
+- GP23 — Enregistrement des défauts.
+- GP24 — Sélection des délais.
+- GP25 — Modification de brouillon.
+- GP26 — Modification de commande si autorisée.
+- GP27 — Demande d'annulation.
+- GP28 — Impression du reçu.
+- GP29 — Scan du code QR.
+- GP30 — Consultation de l'historique autorisé.
+4.3. Gestion des clients — 10 fonctionnalités
+- GP31 — Recherche de client.
+- GP32 — Création de client.
+- GP33 — Consultation du profil autorisé.
+- GP34 — Modification des coordonnées si autorisée.
+- GP35 — Consultation des commandes du client.
+- GP36 — Consultation du solde nécessaire à l'encaissement.
+- GP37 — Enregistrement d'une réclamation.
+- GP38 — Enregistrement d'une observation.
+- GP39 — Notification de commande prête.
+- GP40 — Enregistrement d'une restitution.
+4.4. Atelier et production — 15 fonctionnalités
+- GP41 — Consultation des tâches assignées.
+- GP42 — Réception des articles.
+- GP43 — Tri.
+- GP44 — Détachage.
+- GP45 — Lavage.
+- GP46 — Nettoyage à sec.
+- GP47 — Séchage.
+- GP48 — Repassage.
+- GP49 — Emballage.
+- GP50 — Mise à jour du statut autorisé.
+- GP51 — Photographie après traitement.
+- GP52 — Contrôle qualité si autorisé.
+- GP53 — Signalement d'incident.
+- GP54 — Signalement d'article endommagé.
+- GP55 — Demande de retraitement.
+4.5. Caisse et encaissement — 15 fonctionnalités optionnelles
+- GP56 — Ouverture de sa caisse.
+- GP57 — Encaissement en espèces.
+- GP58 — Encaissement Wave.
+- GP59 — Encaissement Orange Money.
+- GP60 — Encaissement MTN Money.
+- GP61 — Encaissement Moov Money.
+- GP62 — Enregistrement d'un paiement partiel.
+- GP63 — Enregistrement d'un paiement mixte.
+- GP64 — Impression du reçu de paiement.
+- GP65 — Consultation de ses transactions.
+- GP66 — Application d'une remise autorisée.
+- GP67 — Demande de remboursement.
+- GP68 — Décaissement autorisé.
+- GP69 — Fermeture de sa caisse.
+- GP70 — Rapport de sa session de caisse.
+4.6. Gestion des stocks — 10 fonctionnalités optionnelles
+- GP71 — Consultation des stocks autorisés.
+- GP72 — Recherche de produit.
+- GP73 — Enregistrement d'une consommation.
+- GP74 — Sortie de stock autorisée.
+- GP75 — Entrée de stock autorisée.
+- GP76 — Participation à l'inventaire.
+- GP77 — Signalement de rupture.
+- GP78 — Demande de réapprovisionnement.
+- GP79 — Demande de transfert.
+- GP80 — Consultation de ses mouvements.
+4.7. Collectes et livraisons — 10 fonctionnalités optionnelles
+- GP81 — Consultation des livraisons assignées.
+- GP82 — Consultation des adresses nécessaires.
+- GP83 — Contact du client.
+- GP84 — Démarrage de collecte.
+- GP85 — Confirmation de collecte.
+- GP86 — Mise à jour de livraison.
+- GP87 — Enregistrement d'une preuve.
+- GP88 — Enregistrement de signature.
+- GP89 — Confirmation de livraison.
+- GP90 — Signalement d'incident.
+4.8. Profil, notifications et autorisations — 10 fonctionnalités
+- GP91 — Consultation de son profil.
+- GP92 — Modification de sa photo.
+- GP93 — Modification de son mot de passe.
+- GP94 — Consultation de ses permissions.
+- GP95 — Consultation de ses agences autorisées.
+- GP96 — Demande d'autorisation exceptionnelle.
+- GP97 — Suivi des demandes d'approbation.
+- GP98 — Consultation des notifications.
+- GP99 — Consultation de ses activités.
+- GP100 — Déconnexion sécurisée.
+Total Gestionnaire Pressing : 100 fonctionnalités.
+5. Matrice globale des droits d'accès
+Autorisé dans son périmètre
+Autorisation spécifique
+Interdit
+
+Fonctionnalité	Super-Admin	Admin	Gestionnaire
+Administration globale			
+Gestion des entreprises SaaS			
+Gestion des forfaits SaaS			
+Revenus du SaaS			
+Paramètres de son entreprise			
+Gestion des agences			
+Création de gestionnaires			
+Attribution des permissions			
+Création de commandes			
+Consultation des commandes			
+Modification de commandes			
+Annulation définitive			
+Demande d’annulation			
+Création de clients			
+Exportation des clients			
+Consultation des tarifs			
+Modification des tarifs			
+Gestion de production			
+Contrôle qualité			
+Encaissement			
+Décaissement			
+Remises			
+Demande de remboursement			
+Validation de remboursement			
+Gestion des stocks			
+Gestion des livraisons			
+Gestion du personnel			
+Consultation des salaires			
+Chiffre d’affaires global entreprise			
+Bénéfices et marges			
+Comptabilité générale			
+Rapports opérationnels			
+Abonnement de son entreprise			
+Audit global SaaS			
+Audit de son entreprise			
+Historique personnel			
+Suppression des journaux d’audit			
+
+Le Super-Admin ne doit pas avoir automatiquement accès aux commandes, clients, salaires, bénéfices et autres données confidentielles des entreprises. Un accès exceptionnel d'assistance peut être accordé pour une durée limitée, avec justification et journalisation.
+6. Gestion granulaire des permissions
+Il ne suffit pas de définir trois rôles. Il faut contrôler chaque action individuellement.
+6.1. Types d'autorisations
+Action	Code
+Consulter	VIEW
+Créer	CREATE
+Modifier	UPDATE
+Archiver	ARCHIVE
+Annuler	CANCEL
+Imprimer	PRINT
+Exporter	EXPORT
+Approuver	APPROVE
+Affecter	ASSIGN
+Importer	IMPORT
+Partager	SHARE
+Rembourser	REFUND
+Encaisser	COLLECT
+Décaisser	DISBURSE
+Configurer	CONFIGURE
+
+6.2. Périmètres d'accès
+Périmètre	Description
+PLATFORM	Administration globale SaaS
+ORGANIZATION	Toutes les agences de son entreprise
+BRANCH	Agences explicitement autorisées
+ASSIGNED	Ressources et tâches assignées
+OWN	Opérations personnelles
+NONE	Aucun accès
+
+6.3. Profils de permissions des gestionnaires
+Ces profils ne constituent pas de nouveaux rôles système. Ils sont des ensembles de permissions attribués au rôle PRESSING_MANAGER.
+Réceptionniste
+Clients, dépôts, commandes et reçus.
+
+Caissier
+Encaissements, paiements et sessions de caisse.
+
+Agent d'atelier
+Lavage, séchage, repassage et traitements.
+
+Contrôleur qualité
+Inspection, validation et demandes de reprise.
+
+Magasinier
+Stocks, consommations et inventaires.
+
+Livreur
+Collectes, livraisons et preuves de restitution.
+
+Responsable d'agence
+Supervision opérationnelle de son agence.
+
+Gestionnaire polyvalent
+Combinaison de permissions personnalisées.
+
+
+7. Design UI/UX de l'écran d'attribution des droits
+Voici un prototype interactif de l'interface que l'Admin Pressing utilisera pour configurer un gestionnaire.
+
+Configurer un gestionnaire
+GESTION PRO AFRICA · Pressing Pro
+
+
+Profil de permissionsResponsable d'agence
+Agence autorisée
+Agence principale
+
+Agence secondaire
+
+Toutes les agences de l'entreprise
+
+
+Permissions fonctionnelles
+
+20 / 23 autorisées
+
+
+[x] Tableau de bord
+
+[x] Créer une commande
+
+[x] Consulter les commandes
+
+[x] Modifier une commande confirmée
+
+[x] Consulter les clients
+
+[x] Créer un client
+
+[x] Imprimer les reçus
+
+[x] Ouvrir une caisse
+
+[x] Encaisser un paiement
+
+[x] Appliquer une remise
+
+[x] Fermer une caisse
+
+[x] Consulter les tâches
+
+[x] Modifier un statut de traitement
+
+[x] Valider le contrôle qualité
+
+[x] Consulter les stocks
+
+[x] Enregistrer une entrée de stock
+
+[x] Enregistrer une sortie de stock
+
+[x] Consulter les livraisons
+
+[x] Confirmer une livraison
+
+[x] Consulter le chiffre d’affaires de l’agence
+
+[ ] Exporter les rapports autorisés
+
+[ ] Demander un remboursement
+
+[ ] Enregistrer une dépense
+
+
+Restrictions financières
+Remise maximale
+5%
+
+0%
+15%
+30%
+
+
+
+
+Plafond de demande de remboursement (FCFA)
+Plafond de dépense autorisée (FCFA)
+
+Restrictions horaires
+[x] Limiter les heures d'accès
+Heure de début
+
+Heure de fin
+
+
+
+ Permissions protégées
+
+Modification des rôles, des tarifs de référence, des abonnements, des salaires, de la comptabilité générale et des journaux d'audit.
+ Copier la configuration JSONPrototype interactif : aucune permission réelle n'est modifiée dans Firebase.
+8. Workflow de validation des opérations sensibles
+Certaines opérations doivent obligatoirement être soumises à l'approbation de l'Admin Pressing.
+Opération	Règle proposée
+Remise inférieure ou égale à 5 %	Si autorisée
+Remise supérieure à 5 %	Approbation
+Annulation d'une commande confirmée	Approbation
+Remboursement	Approbation
+Dépense supérieure à 10 000 F	Approbation
+Modification d'un paiement confirmé	Correction contrôlée
+Ajustement de stock important	Approbation
+Modification des tarifs	Admin uniquement
+Clôture comptable	Admin uniquement
+
+Les seuils financiers sont des exemples modifiables par l'administrateur.
+Gestionnaire
+Soumet une demande
+
+Vérification des permissions
+Rôle · Agence · Montant · Ressource
+
+Admin Pressing
+Reçoit une notification et examine la demande
+Approuvée
+Exécution contrôlée
+
+Rejetée
+Opération bloquée
+
+
+
+Journal d'audit
+Utilisateur, date, motif, décision et résultat
+
+9. Navigation mobile dynamique selon le rôle
+GPA
+
+Super-Admin
+
+
+Accueil
+
+
+Entreprises
+
+
+Abonnements
+
+
+Utilisateurs
+
+
+Finances SaaS
+
+
+Modules
+
+
+Intelligence IA
+
+
+Assistance
+
+
+Sécurité
+
+
+Paramètres
+
+
+
+
+GPA
+
+Admin Pressing
+
+
+Accueil
+
+
+Commandes
+
+
+Production
+
+
+Clients
+
+
+Caisse
+
+
+Stocks
+
+
+Livraisons
+
+
+Personnel
+
+
+Permissions
+
+
+Rapports
+
+
+Paramètres
+
+
+
+
+GPA
+
+Gestionnaire
+
+
+Accueil
+
+
+Commandes
+
+
+Mes tâches
+
+
+Clients
+
+
+Ma caisse
+
+
+Stocks
+
+
+Livraisons
+
+
+Demandes
+
+
+Notifications
+
+
+Mon profil
+
+
+
+
+
+Le menu du gestionnaire ci-dessus représente les modules potentiellement accessibles. Les modules non autorisés doivent être automatiquement retirés de sa navigation.
+10. Architecture Firebase des rôles et permissions
+Si Firebase est retenu comme backend métier principal, organiser Firestore comme suit :
+users/
+    {userId}
+
+platformRoles/
+    {userId}
+
+organizations/
+    {organizationId}/
+        memberships/
+            {userId}
+
+        branches/
+            {branchId}
+
+        permissionProfiles/
+            {profileId}
+
+        permissionOverrides/
+            {overrideId}
+
+        permissionConstraints/
+            {constraintId}
+
+        approvalRequests/
+            {requestId}
+
+        auditLogs/
+            {logId}
+
+        orders/
+        customers/
+        garments/
+        services/
+        pricing/
+        productionTasks/
+        payments/
+        cashSessions/
+        expenses/
+        inventory/
+        employees/
+        deliveries/
+        accountingEntries/
+        notifications/
+
+plans/
+modules/
+subscriptions/
+platformPayments/
+supportTickets/
+
+
+10.1. Exemple de compte gestionnaire
+{
+  "userId": "user_001",
+  "organizationId": "org_001",
+  "role": "PRESSING_MANAGER",
+  "status": "ACTIVE",
+  "assignedBranches": [
+    "branch_001"
+  ],
+  "permissionProfile": "RECEPTIONNISTE",
+  "permissionsVersion": 3,
+  "permissions": {
+    "dashboard.view": true,
+    "orders.create": true,
+    "orders.view_branch": true,
+    "orders.update_draft": true,
+    "orders.cancel": false,
+    "customers.create": true,
+    "customers.view": true,
+    "payments.collect": true,
+    "payments.refund_approve": false,
+    "pricing.update": false,
+    "discounts.apply": true,
+    "reports.profit": false,
+    "accounting.view": false,
+    "permissions.manage": false
+  },
+  "constraints": {
+    "maxDiscountPercent": 5,
+    "maxExpenseXOF": 10000,
+    "maxRefundRequestXOF": 5000,
+    "accessStart": "07:00",
+    "accessEnd": "20:30",
+    "timezone": "Africa/Abidjan"
+  }
+}
+
+
+Ce document doit être administré côté serveur. Le gestionnaire ne doit jamais pouvoir modifier directement ses propres permissions dans Firestore.
+10.2. Modèle de données Kotlin
+enum class UserRole {
+    SUPER_ADMIN,
+    PRESSING_ADMIN,
+    PRESSING_MANAGER
+}
+
+enum class AccessScope {
+    PLATFORM,
+    ORGANIZATION,
+    BRANCH,
+    ASSIGNED,
+    OWN,
+    NONE
+}
+
+enum class PermissionEffect {
+    ALLOW,
+    DENY
+}
+
+data class Permission(
+    val code: String = "",
+    val module: String = "",
+    val effect: PermissionEffect =
+        PermissionEffect.DENY,
+    val scope: AccessScope =
+        AccessScope.NONE
+)
+
+data class PermissionConstraints(
+    val maxDiscountPercent: Int = 0,
+    val maxExpenseXOF: Long = 0,
+    val maxRefundRequestXOF: Long = 0,
+    val accessStart: String? = null,
+    val accessEnd: String? = null
+)
+
+data class AccessContext(
+    val userId: String = "",
+    val organizationId: String? = null,
+    val role: UserRole,
+    val active: Boolean = false,
+    val assignedBranches: Set<String> =
+        emptySet(),
+    val permissions: List<Permission> =
+        emptyList(),
+    val activeModules: Set<String> =
+        emptySet(),
+    val constraints: PermissionConstraints =
+        PermissionConstraints()
+)
+
+
+10.3. Vérification des autorisations
+Chaque requête métier doit passer par un moteur central de permissions.
+Utilisateur authentifié ?
+
+Non → Refus
+
+
+
+Compte actif ?
+
+Non → Refus
+
+
+
+Entreprise active ?
+
+Non → Refus
+
+
+
+Abonnement valide ?
+
+Non → Refus
+
+
+
+Module activé ?
+
+Non → Refus
+
+
+
+Permission explicitement accordée ?
+
+Non → Refus
+
+
+
+Entreprise et agence autorisées ?
+
+Non → Refus
+
+
+
+Ressource accessible ?
+
+Non → Refus
+
+
+
+Restrictions financières et horaires respectées ?
+
+Non → Refus
+
+
+
+Approbation obtenue si nécessaire ?
+
+Non → Refus
+
+
+
+Accès autorisé
+Exécution serveur et journalisation
+
+Les contrôles liés à l'entreprise, à l'abonnement et aux agences s'appliquent aux opérations métier concernées. Les opérations globales du Super-Admin suivent leur propre périmètre plateforme.
+11. Règles de sécurité impératives
+Règle	Exigence
+Deny by default	Tout accès non accordé est interdit
+Explicit deny	Un refus explicite prévaut sur une autorisation
+Multi-tenant	Aucune fuite entre entreprises
+Multi-agences	Accès limité aux agences autorisées
+Anti-élévation	Impossible de modifier ses propres privilèges
+Contrôle serveur	Vérification de chaque opération sensible
+Audit	Traçabilité des opérations critiques
+MFA	Comptes administratifs privilégiés
+Révocation	Blocage des sessions et droits révoqués
+Confidentialité	Protection des données financières et personnelles
+Intégrité financière	Aucune suppression directe des transactions validées
+App Check	Protection complémentaire des services Firebase
+
+Les règles Firestore et Storage doivent être testées avec Firebase Emulator Suite. Les Cloud Functions utilisant le SDK Admin doivent également vérifier les permissions, car ce SDK contourne les règles de sécurité Firestore.
+12. Tests obligatoires des droits d'accès
+Checklist de validation
+
+0/20
+
+
+
+[ ] Un gestionnaire ne peut pas accéder au tableau de bord Super-Admin.
+[ ] Un Admin Pressing ne peut pas consulter une autre entreprise.
+[ ] Un gestionnaire ne peut pas modifier ses propres permissions.
+[ ] Un gestionnaire ne peut pas créer un Super-Admin.
+[ ] Un gestionnaire ne peut pas consulter une agence non autorisée.
+[ ] Un réceptionniste sans droit de caisse ne peut pas encaisser.
+[ ] Un gestionnaire sans droit de remise ne peut pas modifier le prix.
+[ ] Une remise supérieure au plafond exige une approbation.
+[ ] Un remboursement non approuvé est bloqué.
+[ ] Un compte suspendu ne peut plus effectuer d'opérations métier.
+[ ] Une permission révoquée est effectivement bloquée côté serveur.
+[ ] Un module non souscrit est inaccessible.
+[ ] Une requête API directe ne contourne pas les permissions.
+[ ] Un accès direct à Firestore ne contourne pas l'isolation.
+[ ] Un fichier d'une autre entreprise est inaccessible.
+[ ] Une demande approuvée ne peut pas être exécutée deux fois.
+[ ] Un utilisateur ne peut pas effacer les journaux d'audit.
+[ ] Un gestionnaire ne peut pas consulter les salaires.
+[ ] Une opération financière hors connexion ne peut pas être confirmée définitivement.
+[ ] Une notification ne divulgue pas de données confidentielles non autorisées.
+À cocher uniquement après réussite effective des tests.
+13. Récapitulatif général
+170
+Super-Admin
+10 modules
+
+340
+Admin Pressing
+17 modules
+
+100
+Gestionnaire
+8 modules
+
+
+Périmètre fonctionnel total610 fonctionnalités
+
+
+
+
+
+Super-Admin
+
+170
+27.9 %
+
+Admin Pressing
+
+340
+55.7 %
+
+Gestionnaire
+
+100
+16.4 %
+
+14. Prompt d'implémentation pour Antigravity
+Agis comme un architecte logiciel senior, expert Android Kotlin, Jetpack Compose, Firebase, Django, cybersécurité, RBAC et ABAC.
+
+Implémente intégralement le cahier des charges des 610 fonctionnalités réparties dans les trois espaces de GESTION PRO AFRICA — Pressing Pro.
+- SUPER_ADMIN : 170 fonctionnalités.
+- PRESSING_ADMIN : 340 fonctionnalités.
+- PRESSING_MANAGER : 100 fonctionnalités.
+Développe les tableaux de bord, écrans, composants, formulaires, graphiques, animations, menus, notifications, services métier, API, modèles de données, règles de sécurité et tests associés.
+
+Implémente une gestion stricte et granulaire des permissions pour chaque fonctionnalité et chaque action.
+
+Chaque permission doit tenir compte du rôle, de l'entreprise, de l'agence, de l'abonnement, du module actif, des permissions individuelles, des restrictions financières, des horaires, du statut de la ressource et des approbations nécessaires.
+
+Applique les principes DENY BY DEFAULT et EXPLICIT DENY OVERRIDES.
+
+Crée un écran complet de gestion des droits permettant à l'Admin Pressing d'attribuer des permissions individuellement à chaque gestionnaire.
+
+Crée les profils de permissions Réceptionniste, Caissier, Agent d'atelier, Contrôleur qualité, Magasinier, Livreur, Responsable d'agence et Gestionnaire polyvalent.
+
+Génère automatiquement les menus, les tableaux de bord, les indicateurs et les actions disponibles selon les permissions effectives.
+
+Ne jamais se limiter à masquer les boutons dans l'interface. Vérifier toutes les permissions côté serveur.
+
+Interdire toute élévation de privilèges et tout accès inter-entreprises.
+
+Implémenter les demandes d'approbation, les restrictions financières, les permissions temporaires et les journaux d'audit.
+
+Utiliser Kotlin, Jetpack Compose, Material Design 3, Firebase Authentication, Cloud Firestore, Cloud Functions, Firebase Storage, Firebase Cloud Messaging et Firebase App Check selon l'architecture validée.
+
+Si Django constitue déjà le backend métier principal, conserver une source de vérité commune entre l'application web et Android.
+
+Respecter les maquettes UI/UX existantes, les couleurs bleu nuit, bleu royal, or et blanc, le logo GESTION PRO AFRICA et les interfaces mobiles adaptatives.
+
+Auditer le projet existant avant toute modification.
+
+Ne supprimer aucune fonctionnalité opérationnelle.
+
+Créer un registre des 610 fonctionnalités indiquant pour chacune :
+- Identifiant.
+- Module.
+- Rôle.
+- Permission requise.
+- Périmètre.
+- Écran associé.
+- API ou Cloud Function.
+- Règle métier.
+- Validation.
+- Test automatisé.
+- Statut d'implémentation.
+Mutualiser les fonctionnalités communes afin d'éviter la duplication du code.
+
+Développer progressivement tous les modules, compiler le projet après chaque phase, exécuter les tests et corriger les erreurs.
+
+Ne pas utiliser de fausses données en production, de boutons non fonctionnels, de paiements simulés ou de règles Firebase publiques.
+
+Produire une application sécurisée, responsive, testée et commercialisable, accompagnée de sa documentation technique et utilisateur.
+
+
+
+
+Précision : les 610 fonctionnalités représentent les capacités fonctionnelles cumulées des trois rôles, avec certaines fonctionnalités communes. Elles ne nécessitent donc pas 610 écrans indépendants. Ce cahier des charges définit le périmètre de développement ; il ne signifie pas que ces fonctionnalités sont déjà implémentées ou testées.

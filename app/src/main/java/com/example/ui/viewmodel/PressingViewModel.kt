@@ -38,10 +38,16 @@ import com.example.data.RolePermissionMatrix
 import com.example.data.RoleSessionResolver
 import com.example.data.ServiceItem
 import com.example.data.StockItem
+import com.example.data.AgentDelegation
 import com.example.data.ApprovalRequestRecord
 import com.example.data.ApprovalStatus
 import com.example.data.AuthorizationDecision
 import com.example.data.AuthorizationEngine
+import com.example.data.DelegationPolicyValidator
+import com.example.data.DeliveryBooking
+import com.example.data.DeliveryBookingStatus
+import com.example.data.DeliverySlot
+import com.example.data.DeliverySlotAvailability
 import com.example.data.GeniusPayCheckoutSession
 import com.example.data.GeniusPayRepository
 import com.example.data.GeniusPayRuntimeConfig
@@ -262,6 +268,33 @@ class PressingViewModel(
 
     val approvalRequestsState: StateFlow<List<ApprovalRequestRecord>> =
         repository.observeApprovalRequests(currentUserId)
+            .catch { emit(emptyList()) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = emptyList()
+            )
+
+    val deliverySlotsState: StateFlow<List<DeliverySlot>> =
+        repository.observeDeliverySlots(currentUserId)
+            .catch { emit(emptyList()) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = emptyList()
+            )
+
+    val deliveryBookingsState: StateFlow<List<DeliveryBooking>> =
+        repository.observeDeliveryBookings(currentUserId)
+            .catch { emit(emptyList()) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = emptyList()
+            )
+
+    val agentDelegationsState: StateFlow<List<AgentDelegation>> =
+        repository.observeAgentDelegations(currentUserId)
             .catch { emit(emptyList()) }
             .stateIn(
                 scope = viewModelScope,
@@ -1585,6 +1618,224 @@ class PressingViewModel(
                 _geniusPayState.value = GeniusPayUiState.Error(msg)
                 _feedbackMessage.value = msg
             }
+        }
+    }
+
+    // --- GRANULAR AGENT DELEGATION MANAGEMENT ---
+
+    fun saveAgentDelegation(delegation: AgentDelegation) {
+        val actor = _activeRoleSession.value
+        val withGrantor = delegation.copy(grantedBy = actor.operatorName)
+        when (val decision = DelegationPolicyValidator.validate(actor, withGrantor)) {
+            is AuthorizationDecision.Denied -> {
+                recordAudit(
+                    action = "Délégation refusée pour ${delegation.delegateName} : ${decision.reasonFr}",
+                    allowed = false
+                )
+                _feedbackMessage.value = decision.reasonFr
+                return
+            }
+            is AuthorizationDecision.RequiresApproval -> {
+                _feedbackMessage.value = decision.reasonFr
+                return
+            }
+            AuthorizationDecision.Allowed -> Unit
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.saveAgentDelegation(currentUserId, withGrantor)
+            _isBusy.value = false
+            if (res.isSuccess) {
+                recordAudit(
+                    action = "Délégation granulaire accordée à ${withGrantor.delegateName} (${withGrantor.effectiveDelegatedCodes().size} permissions atomiques)",
+                    allowed = true
+                )
+            }
+            showResult(res, "Délégation granulaire enregistrée pour ${withGrantor.delegateName}.")
+        }
+    }
+
+    fun revokeAgentDelegation(delegation: AgentDelegation) {
+        val actor = _activeRoleSession.value
+        if (actor.role != WorkspaceRole.DIRECTEUR && !actor.isSuperAdmin) {
+            recordAudit(
+                action = "Tentative non autorisée de révocation de délégation (${delegation.delegateName})",
+                allowed = false
+            )
+            _feedbackMessage.value = "Seul l'Admin Pressing ou le Super-Admin peut révoquer une délégation."
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.revokeAgentDelegation(currentUserId, delegation.id)
+            _isBusy.value = false
+            if (res.isSuccess) {
+                recordAudit(
+                    action = "Délégation granulaire révoquée immédiatement pour ${delegation.delegateName}",
+                    allowed = true
+                )
+            }
+            showResult(res, "Délégation révoquée pour ${delegation.delegateName}.")
+        }
+    }
+
+    // --- DELIVERY SCHEDULING (MANAGER SLOTS + CLIENT RESERVATION) ---
+
+    fun saveDeliverySlot(slot: DeliverySlot) {
+        if (!requirePermission(AccessPermission.MANAGE_DELIVERY_RUNS, "Configurer les créneaux de livraison")) return
+        val validationError = DeliverySlotAvailability.validateSlotInput(slot)
+        if (validationError != null) {
+            _feedbackMessage.value = validationError
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.saveDeliverySlot(currentUserId, slot)
+            _isBusy.value = false
+            if (res.isSuccess) {
+                recordAudit(
+                    action = "Créneau livraison configuré : ${slot.dateIso} ${slot.timeRangeLabel} (${slot.zone}, max ${slot.maxCapacity})",
+                    allowed = true
+                )
+            }
+            showResult(res, "Créneau de livraison ${slot.dateIso} (${slot.timeRangeLabel}) enregistré.")
+        }
+    }
+
+    fun toggleDeliverySlotActive(slot: DeliverySlot, active: Boolean) {
+        if (!requirePermission(AccessPermission.MANAGE_DELIVERY_RUNS, "Activer/suspendre un créneau")) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.toggleDeliverySlotActive(currentUserId, slot.id, active)
+            _isBusy.value = false
+            showResult(
+                res,
+                if (active) "Créneau réactivé (${slot.dateIso} ${slot.timeRangeLabel})."
+                else "Créneau mis en pause (${slot.dateIso} ${slot.timeRangeLabel})."
+            )
+        }
+    }
+
+    fun deleteDeliverySlot(slot: DeliverySlot) {
+        if (!requirePermission(AccessPermission.MANAGE_DELIVERY_RUNS, "Supprimer un créneau")) return
+        if (slot.bookedCount > 0) {
+            _feedbackMessage.value = "Impossible de supprimer un créneau ayant déjà ${slot.bookedCount} livraison(s) planifiée(s)."
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.deleteDeliverySlot(currentUserId, slot.id)
+            _isBusy.value = false
+            showResult(res, "Créneau supprimé.")
+        }
+    }
+
+    fun generateStandardDeliveryWeek(
+        agencyName: String,
+        zone: String,
+        driverName: String,
+        maxCapacityPerSlot: Int = 6
+    ) {
+        if (!requirePermission(AccessPermission.MANAGE_DELIVERY_RUNS, "Générer des créneaux de livraison")) return
+        val dates = DeliverySlotAvailability.upcomingDateChoices(daysAhead = 5).map { it.first }
+        val windows = listOf("09:00" to "11:00", "14:00" to "16:00", "17:00" to "19:00")
+        val existingKeys = deliverySlotsState.value.map { "${it.dateIso}|${it.startTime}|${it.endTime}" }.toSet()
+        viewModelScope.launch {
+            _isBusy.value = true
+            var createdCount = 0
+            for (d in dates) {
+                for ((start, end) in windows) {
+                    val key = "$d|$start|$end"
+                    if (key !in existingKeys) {
+                        val slot = DeliverySlot(
+                            agencyName = agencyName.ifBlank { "Agence Principale" },
+                            dateIso = d,
+                            startTime = start,
+                            endTime = end,
+                            zone = zone.ifBlank { "Centre & Périphérie" },
+                            driverName = driverName.ifBlank { "Livreur Pressing" },
+                            maxCapacity = maxCapacityPerSlot.coerceIn(1, 200),
+                            active = true
+                        )
+                        val r = repository.saveDeliverySlot(currentUserId, slot)
+                        if (r.isSuccess) createdCount++
+                    }
+                }
+            }
+            _isBusy.value = false
+            _feedbackMessage.value = if (createdCount > 0) {
+                "$createdCount créneau(x) de livraison générés pour les 5 prochains jours."
+            } else {
+                "Tous les créneaux standard des 5 prochains jours existent déjà."
+            }
+        }
+    }
+
+    fun bookClientDeliverySlot(
+        slot: DeliverySlot,
+        orderNumber: String,
+        trackingToken: String,
+        clientName: String,
+        clientPhone: String,
+        deliveryAddress: String,
+        notes: String = "",
+        onBooked: (DeliveryBooking) -> Unit = {}
+    ) {
+        if (!slot.isAvailableForBooking) {
+            _feedbackMessage.value = "Ce créneau est complet ou inactif. Sélectionnez une autre plage horaire."
+            return
+        }
+        if (clientName.isBlank() || deliveryAddress.isBlank()) {
+            _feedbackMessage.value = "Veuillez renseigner le nom et l'adresse exacte de livraison."
+            return
+        }
+        val booking = DeliveryBooking(
+            slotId = slot.id,
+            orderNumber = orderNumber.trim(),
+            trackingToken = trackingToken.trim(),
+            clientName = clientName.trim(),
+            clientPhone = clientPhone.trim(),
+            deliveryAddress = deliveryAddress.trim(),
+            deliveryZone = slot.zone,
+            agencyName = slot.agencyName,
+            dateIso = slot.dateIso,
+            timeRange = slot.timeRangeLabel,
+            status = DeliveryBookingStatus.SCHEDULED.name,
+            notes = notes.trim()
+        )
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.bookDeliverySlot(currentUserId, slot.id, booking)
+            _isBusy.value = false
+            res.onSuccess { newId ->
+                val confirmed = booking.copy(id = newId)
+                recordAudit(
+                    action = "Livraison planifiée le ${slot.dateIso} (${slot.timeRangeLabel}) pour ${clientName.trim()} (${orderNumber.ifBlank { "Collecte/Livraison" }})",
+                    allowed = true
+                )
+                _feedbackMessage.value = "Livraison confirmée pour le ${DeliverySlotAvailability.formatDateFriendlyFr(slot.dateIso)} (${slot.timeRangeLabel})."
+                onBooked(confirmed)
+            }.onFailure { err ->
+                _feedbackMessage.value = err.message ?: "Impossible de réserver ce créneau."
+            }
+        }
+    }
+
+    fun updateDeliveryBookingStatus(
+        booking: DeliveryBooking,
+        newStatus: DeliveryBookingStatus
+    ) {
+        if (!requirePermission(AccessPermission.MANAGE_DELIVERY_RUNS, "Mettre à jour une livraison planifiée")) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.updateDeliveryBookingStatus(
+                userId = currentUserId,
+                bookingId = booking.id,
+                slotId = booking.slotId,
+                newStatus = newStatus
+            )
+            _isBusy.value = false
+            showResult(res, "Statut de la livraison mis à jour (${newStatus.labelFr}).")
         }
     }
 }

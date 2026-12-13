@@ -2,6 +2,7 @@ package com.example.core
 
 import android.content.Context
 import android.util.Log
+import com.example.BuildConfig
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.EmailAuthProvider
@@ -23,7 +24,11 @@ enum class EmailPasswordProviderState {
 data class FirebaseAuthBootstrapSnapshot(
     val initialized: Boolean = false,
     val activeClientProviders: Set<String> = emptySet(),
-    val emailPasswordState: EmailPasswordProviderState = EmailPasswordProviderState.CONFIGURED_CLIENT_READY,
+    val emailPasswordState: EmailPasswordProviderState = if (BuildConfig.EMAIL_PASSWORD_AUTH_PROVISIONED) {
+        EmailPasswordProviderState.CONFIGURED_CLIENT_READY
+    } else {
+        EmailPasswordProviderState.DISABLED_IN_FIREBASE_CONSOLE
+    },
     val languageCode: String = "fr"
 ) {
     val isEmailPasswordClientEnabled: Boolean
@@ -32,16 +37,17 @@ data class FirebaseAuthBootstrapSnapshot(
 
 /**
  * Explicit FirebaseAuth initializer that configures the Auth instance at startup with
- * Email/Password (`EmailAuthProvider.PROVIDER_ID`) and Google Sign-In (`GoogleAuthProvider.PROVIDER_ID`)
- * client readiness and French localization.
- *
- * Note: The Firebase Android client SDK configures client-side provider support and tracks
- * server-side provider status; toggling the project-level Identity Platform Email/Password flag
- * itself requires Firebase Console or Firebase Admin SDK (`backend/scripts/bootstrap-super-admin.mjs`).
+ * Google Sign-In (`GoogleAuthProvider.PROVIDER_ID`) and Email/Password client readiness,
+ * French localization, and accurate server-side provider availability state.
  */
 object FirebaseAuthInitializer {
     private val _state = MutableStateFlow(FirebaseAuthBootstrapSnapshot())
     val state: StateFlow<FirebaseAuthBootstrapSnapshot> = _state.asStateFlow()
+
+    fun isEmailPasswordServerEnabled(): Boolean {
+        return BuildConfig.EMAIL_PASSWORD_AUTH_PROVISIONED &&
+            _state.value.emailPasswordState != EmailPasswordProviderState.DISABLED_IN_FIREBASE_CONSOLE
+    }
 
     fun initializeAuth(
         context: Context,
@@ -53,22 +59,25 @@ object FirebaseAuthInitializer {
             }
             val authInstance = firebaseAuth ?: Firebase.auth
             authInstance.setLanguageCode("fr")
-            // Explicitly verify FirebaseAuthSettings accessibility and keep verification protections intact
             authInstance.firebaseAuthSettings.setAppVerificationDisabledForTesting(false)
+
+            val providers = buildSet {
+                add(GoogleAuthProvider.PROVIDER_ID)
+                if (BuildConfig.EMAIL_PASSWORD_AUTH_PROVISIONED) {
+                    add(EmailAuthProvider.PROVIDER_ID)
+                }
+            }
 
             val snapshot = FirebaseAuthBootstrapSnapshot(
                 initialized = true,
-                activeClientProviders = setOf(
-                    EmailAuthProvider.PROVIDER_ID,
-                    GoogleAuthProvider.PROVIDER_ID
-                ),
+                activeClientProviders = providers,
                 emailPasswordState = _state.value.emailPasswordState,
                 languageCode = "fr"
             )
             _state.value = snapshot
             Log.i(
                 AUTH_INIT_TAG,
-                "FirebaseAuth initialized with client providers=${snapshot.activeClientProviders} (lang=${snapshot.languageCode})"
+                "FirebaseAuth initialized with providers=${snapshot.activeClientProviders}, emailState=${snapshot.emailPasswordState} (lang=${snapshot.languageCode})"
             )
             snapshot
         } catch (e: Exception) {

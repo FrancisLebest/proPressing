@@ -110,6 +110,8 @@ import com.example.data.ActiveRoleSession
 import com.example.data.ClientRecord
 import com.example.data.CompanyConfig
 import com.example.data.DefaultCatalogTemplates
+import com.example.data.DeliverySlot
+import com.example.data.DeliverySlotAvailability
 import com.example.data.EmployeeRecord
 import com.example.data.OrderGarmentItem
 import com.example.data.OrderPriority
@@ -140,6 +142,8 @@ fun NewOrderScreen(
     isBusy: Boolean,
     garmentVisionState: GarmentVisionState,
     activeSession: ActiveRoleSession = ActiveRoleSession(),
+    deliverySlots: List<DeliverySlot> = emptyList(),
+    onBookSelectedSlot: (DeliverySlot, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
     onAnalyzeGarmentPhoto: (Bitmap) -> Unit,
     onResetVision: () -> Unit,
     onQuickAddClient: (ClientRecord, (String) -> Unit) -> Unit,
@@ -193,6 +197,8 @@ fun NewOrderScreen(
     var deliveryRequested by rememberSaveable { mutableStateOf(false) }
     var deliveryZone by rememberSaveable { mutableStateOf(company.commune) }
     var deliveryFeeStr by rememberSaveable { mutableStateOf("0") }
+    var selectedDeliveryDate by rememberSaveable { mutableStateOf("") }
+    var selectedDeliverySlotId by rememberSaveable { mutableStateOf("") }
     var discountPercentStr by rememberSaveable { mutableStateOf("0") }
     var paymentModeChoice by rememberSaveable { mutableStateOf("PAID") } // PAID, PARTIAL, UNPAID
     var paymentMethodName by rememberSaveable { mutableStateOf(PaymentMethod.ESPECES.name) }
@@ -387,6 +393,28 @@ fun NewOrderScreen(
                                     else -> {
                                         formError = null
                                         isSubmittingOrder = true
+                                        val chosenSlot = if (deliveryRequested) {
+                                            DeliverySlotAvailability
+                                                .availableSlots(deliverySlots, activeSession.isolatedAgency ?: selectedAgency)
+                                                .firstOrNull { it.id == selectedDeliverySlotId }
+                                        } else {
+                                            null
+                                        }
+                                        val effectiveObs = if (chosenSlot != null) {
+                                            val slotNote = "Créneau livraison : ${chosenSlot.dateIso} (${chosenSlot.timeRangeLabel})"
+                                            if (observations.isBlank()) slotNote else "$observations · $slotNote"
+                                        } else {
+                                            observations
+                                        }
+                                        if (chosenSlot != null) {
+                                            onBookSelectedSlot(
+                                                chosenSlot,
+                                                orderNumber,
+                                                clientName,
+                                                clientPhone,
+                                                clientAddress.ifBlank { deliveryZone.ifBlank { company.commune } }
+                                            )
+                                        }
                                         onSubmitOrder(
                                             orderNumber,
                                             activeSession.isolatedAgency ?: selectedAgency,
@@ -403,10 +431,10 @@ fun NewOrderScreen(
                                             paidAmount,
                                             paymentMethod,
                                             deliveryRequested,
-                                            deliveryZone,
+                                            chosenSlot?.zone ?: deliveryZone,
                                             assignedEmployee,
                                             clientSignatureName.ifBlank { clientName },
-                                            observations,
+                                            effectiveObs,
                                             dueDateMillis
                                         )
                                     }
@@ -1405,6 +1433,50 @@ fun NewOrderScreen(
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                                         singleLine = true
+                                    )
+                                }
+                            }
+                        }
+
+                        val availableDates = remember(deliverySlots, selectedAgency) {
+                            DeliverySlotAvailability.availableDates(deliverySlots, selectedAgency)
+                        }
+                        if (availableDates.isNotEmpty()) {
+                            val activeDate = selectedDeliveryDate.takeIf { it in availableDates } ?: availableDates.first()
+                            val daySlots = DeliverySlotAvailability.slotsForDate(deliverySlots, activeDate, selectedAgency)
+                            Text(
+                                text = "Créneau de livraison disponible :",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = RoyalBlue
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                availableDates.take(5).forEach { d ->
+                                    FilterChip(
+                                        selected = activeDate == d,
+                                        onClick = {
+                                            selectedDeliveryDate = d
+                                            selectedDeliverySlotId = ""
+                                        },
+                                        label = { Text(DeliverySlotAvailability.formatDateFriendlyFr(d)) }
+                                    )
+                                }
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                daySlots.forEach { slot ->
+                                    FilterChip(
+                                        selected = selectedDeliverySlotId == slot.id,
+                                        onClick = {
+                                            selectedDeliverySlotId = slot.id
+                                            if (slot.zone.isNotBlank()) deliveryZone = slot.zone
+                                        },
+                                        label = { Text("${slot.timeRangeLabel} (${slot.remainingCapacity} pl.)") }
                                     )
                                 }
                             }

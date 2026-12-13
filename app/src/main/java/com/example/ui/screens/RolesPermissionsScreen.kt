@@ -28,12 +28,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AddModerator
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.ManageAccounts
@@ -59,10 +61,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -89,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import com.example.core.formatMoney
 import com.example.data.AccessPermission
 import com.example.data.ActiveRoleSession
+import com.example.data.AgentDelegation
 import com.example.data.ApprovalRequestRecord
 import com.example.data.ApprovalStatus
 import com.example.data.AtomicPermission
@@ -98,6 +101,8 @@ import com.example.data.CompanyConfig
 import com.example.data.EmployeeRecord
 import com.example.data.ManagerAccessPolicy
 import com.example.data.ManagerPermissionProfile
+import com.example.ui.components.AgentDelegationSection
+import com.example.ui.components.FeatureRegistryGovernanceSection
 import com.example.data.PermissionRiskLevel
 import com.example.data.RoleAuditEvent
 import com.example.data.RolePermissionMatrix
@@ -128,11 +133,14 @@ fun RolesPermissionsScreen(
     auditLog: List<RoleAuditEvent> = emptyList(),
     managerPolicies: List<ManagerAccessPolicy> = emptyList(),
     approvalRequests: List<ApprovalRequestRecord> = emptyList(),
+    agentDelegations: List<AgentDelegation> = emptyList(),
     onTogglePermission: (WorkspaceRole, AccessPermission) -> Unit,
     onResetRolePermissions: (WorkspaceRole) -> Unit,
     onSaveManagerPolicy: (ManagerAccessPolicy) -> Unit = {},
     onSubmitApprovalRequest: (SensitiveOperationType, String, Long, Long, String) -> Unit = { _, _, _, _, _ -> },
     onReviewApprovalRequest: (ApprovalRequestRecord, Boolean, String) -> Unit = { _, _, _ -> },
+    onSaveAgentDelegation: (AgentDelegation) -> Unit = {},
+    onRevokeAgentDelegation: (AgentDelegation) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -305,8 +313,9 @@ fun RolesPermissionsScreen(
                 .fillMaxSize()
                 .padding(inner)
         ) {
-            TabRow(
+            ScrollableTabRow(
                 selectedTabIndex = selectedTab,
+                edgePadding = 12.dp,
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = RoyalBlue
             ) {
@@ -335,6 +344,23 @@ fun RolesPermissionsScreen(
                     text = { Text("Matrice & Audit", maxLines = 1) },
                     icon = { Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.testTag("rbac_tab_matrix")
+                )
+                Tab(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    text = { Text("610 Fonct.", maxLines = 1) },
+                    icon = { Icon(Icons.Rounded.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("rbac_tab_610_registry")
+                )
+                Tab(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
+                    text = {
+                        val activeCount = agentDelegations.count { it.isEffectiveAt() }
+                        Text(if (activeCount > 0) "Délégations ($activeCount)" else "Délégations", maxLines = 1)
+                    },
+                    icon = { Icon(Icons.Rounded.AddModerator, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("rbac_tab_delegations")
                 )
             }
 
@@ -1171,7 +1197,7 @@ fun RolesPermissionsScreen(
                     // ================================================================
                     // TAB 2: MATRICE DES 27 PRIVILÈGES & JOURNAL D'AUDIT SÉCURITÉ
                     // ================================================================
-                    else -> {
+                    2 -> {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
@@ -1398,6 +1424,31 @@ fun RolesPermissionsScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // ================================================================
+                    // TAB 3: REFERENTIEL DES 610 FONCTIONNALITES + CHECKLIST 20 TESTS
+                    // ================================================================
+                    3 -> {
+                        item {
+                            FeatureRegistryGovernanceSection()
+                        }
+                    }
+
+                    // ================================================================
+                    // TAB 4: DELEGATION GRANULAIRE DES ROLES & PERMISSIONS AUX AGENTS
+                    // ================================================================
+                    4 -> {
+                        item {
+                            AgentDelegationSection(
+                                company = company,
+                                employees = employees,
+                                activeSession = activeSession,
+                                delegations = agentDelegations,
+                                onSaveDelegation = onSaveAgentDelegation,
+                                onRevokeDelegation = onRevokeAgentDelegation
+                            )
                         }
                     }
                 }

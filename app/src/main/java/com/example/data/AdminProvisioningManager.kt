@@ -130,6 +130,13 @@ class AdminProvisioningManager(
                 return@withLock AdminBootstrapResult.AlreadyExists(targetEmail)
             }
 
+            if (!FirebaseAuthInitializer.isEmailPasswordServerEnabled()) {
+                completedOnce = true
+                return@withLock AdminBootstrapResult.ProviderDisabledInConsole(
+                    AuthErrorMapper.mapFirebaseErrorCode("ERROR_OPERATION_NOT_ALLOWED")
+                )
+            }
+
             try {
                 val result = auth.createUserWithEmailAndPassword(targetEmail, targetPassword).await()
                 val createdUser = result.user

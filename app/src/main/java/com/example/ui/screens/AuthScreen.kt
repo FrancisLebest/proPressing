@@ -110,6 +110,7 @@ import com.example.data.AuthMethod
 import com.example.data.CountryDialCode
 import com.example.data.PasswordStrengthLevel
 import com.example.ui.components.GestionProBrandHeader
+import com.example.ui.components.GestionProOfficialLogoCard
 import com.example.ui.theme.AfricaGold
 import com.example.ui.theme.AfricaGoldBright
 import com.example.ui.theme.AmberWarning
@@ -228,44 +229,15 @@ fun AuthScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Compact Photographic Brand Header faithful to both Gestion Pro Africa mockups
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color.White.copy(alpha = 0.08f),
-                    border = BorderStroke(1.dp, AfricaGold.copy(alpha = 0.5f)),
+                // Official GESTION PRO AFRICA — Pressing Pro Brand Logo Card
+                GestionProOfficialLogoCard(
+                    maxHeight = 118.dp,
+                    showGoldBorder = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 520.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_onboarding_employee),
-                            contentDescription = "Professionnelle Pressing Pro Africa",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(74.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            GestionProBrandHeader(compact = true)
-                            Text(
-                                text = "Pressing · Laverie · Blanchisserie",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = AfricaGoldBright,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
+                        .testTag("auth_official_logo")
+                )
 
                 // Main Login / Registration Card
                 AuthActionCard(
@@ -378,7 +350,11 @@ private fun AuthBrandShowcasePane(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        GestionProBrandHeader(compact = false)
+        GestionProOfficialLogoCard(
+            maxHeight = 136.dp,
+            showGoldBorder = true,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         Text(
             text = "Gestion de Pressing, Laverie et Blanchisserie",
@@ -660,12 +636,28 @@ private fun AuthActionCard(
                 Text(
                     text = when (uiState.selectedMethod) {
                         AuthMethod.GOOGLE -> "Mode recommandé : Compte Google (activé et prêt)"
-                        AuthMethod.EMAIL_PASSWORD -> "Mode actif : E-mail + Mot de passe"
-                        AuthMethod.PHONE_PASSWORD -> "Mode actif : Téléphone (${selectedCountry.dialCode}) + Mot de passe"
-                        AuthMethod.USERNAME_LOGIN -> "Mode actif : Identifiant unique (Login) + Mot de passe"
+                        AuthMethod.EMAIL_PASSWORD -> if (uiState.isEmailProviderDisabled) {
+                            "E-mail / Mot de passe désactivé sur la Console Firebase — utilisez Google Sign-In"
+                        } else {
+                            "Mode actif : E-mail + Mot de passe"
+                        }
+                        AuthMethod.PHONE_PASSWORD -> if (uiState.isEmailProviderDisabled) {
+                            "Téléphone + Mot de passe désactivé sur la Console Firebase — utilisez Google Sign-In"
+                        } else {
+                            "Mode actif : Téléphone (${selectedCountry.dialCode}) + Mot de passe"
+                        }
+                        AuthMethod.USERNAME_LOGIN -> if (uiState.isEmailProviderDisabled) {
+                            "Login + Mot de passe désactivé sur la Console Firebase — utilisez Google Sign-In"
+                        } else {
+                            "Mode actif : Identifiant unique (Login) + Mot de passe"
+                        }
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF475569),
+                    color = if (uiState.selectedMethod != AuthMethod.GOOGLE && uiState.isEmailProviderDisabled) {
+                        Color(0xFFB45309)
+                    } else {
+                        Color(0xFF475569)
+                    },
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     softWrap = true,

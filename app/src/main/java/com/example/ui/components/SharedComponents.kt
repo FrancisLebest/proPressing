@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +64,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.core.generateQrMatrix
 import com.example.data.AccessPermission
 import com.example.data.ActiveRoleSession
@@ -83,68 +87,54 @@ import com.example.ui.theme.SoftBlueContainer
 import com.example.ui.theme.VioletAccent
 
 /**
- * Custom vector emblem faithful to the Gestion Pro Africa logo:
- * golden African continent silhouette + rising Royal Blue bar columns + curved orbit arc.
+ * Official GESTION PRO AFRICA emblem (golden Africa continent + rising Royal Blue bar columns +
+ * upward arrow + golden orbit ring), extracted directly from the official brand artwork.
  */
 @Composable
 fun GestionProAfricaEmblem(
     size: Dp = 44.dp,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
+    Image(
+        painter = painterResource(id = R.drawable.logo_gpa_emblem_official),
+        contentDescription = "Emblème officiel GESTION PRO AFRICA",
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(size)
+    )
+}
 
-        // Stylized Africa silhouette
-        val africa = Path().apply {
-            moveTo(w * 0.20f, h * 0.14f)
-            lineTo(w * 0.56f, h * 0.10f)
-            lineTo(w * 0.78f, h * 0.24f)
-            lineTo(w * 0.88f, h * 0.42f)
-            lineTo(w * 0.74f, h * 0.62f)
-            lineTo(w * 0.63f, h * 0.88f)
-            lineTo(w * 0.46f, h * 0.90f)
-            lineTo(w * 0.40f, h * 0.60f)
-            lineTo(w * 0.18f, h * 0.48f)
-            lineTo(w * 0.12f, h * 0.28f)
-            close()
-        }
-        drawPath(
-            path = africa,
-            brush = Brush.linearGradient(
-                listOf(AfricaGoldBright, AfricaGold),
-                start = Offset(0f, 0f),
-                end = Offset(w, h)
-            )
-        )
-
-        // Three rising growth bars inside the emblem
-        val barWidth = w * 0.11f
-        val baseY = h * 0.80f
-        val bars = listOf(
-            Triple(w * 0.34f, h * 0.26f, BrightAzure),
-            Triple(w * 0.50f, h * 0.38f, RoyalBlue),
-            Triple(w * 0.66f, h * 0.50f, MidnightNavy)
-        )
-        bars.forEach { (x, bh, col) ->
-            drawRoundRect(
-                color = col,
-                topLeft = Offset(x, baseY - bh),
-                size = Size(barWidth, bh),
-                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+/**
+ * Full official GESTION PRO AFRICA — Pressing Pro logo presented on a crisp pure-white card
+ * with optional gold framing so dark Midnight Navy typography and golden accents retain 100% contrast.
+ */
+@Composable
+fun GestionProOfficialLogoCard(
+    modifier: Modifier = Modifier,
+    maxHeight: Dp = 148.dp,
+    showGoldBorder: Boolean = true
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        color = Color.White,
+        shadowElevation = 6.dp,
+        border = if (showGoldBorder) BorderStroke(1.5.dp, AfricaGold.copy(alpha = 0.78f)) else null
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.logo_gestion_pro_official),
+                contentDescription = "Logo officiel GESTION PRO AFRICA — Pressing Pro",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
             )
         }
-
-        // Golden sweeping orbit arc
-        drawArc(
-            color = AfricaGoldBright,
-            startAngle = 140f,
-            sweepAngle = 135f,
-            useCenter = false,
-            topLeft = Offset(w * 0.05f, h * 0.08f),
-            size = Size(w * 0.90f, h * 0.82f),
-            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-        )
     }
 }
 

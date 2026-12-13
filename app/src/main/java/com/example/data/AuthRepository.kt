@@ -3,6 +3,8 @@ package com.example.data
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
+import com.example.BuildConfig
+import com.example.core.FirebaseAuthInitializer
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.EmailAuthProvider
@@ -30,9 +32,9 @@ enum class AuthMethod(
     val isCloudProvisioned: Boolean
 ) {
     GOOGLE("Google", true),
-    EMAIL_PASSWORD("E-mail", true),
-    PHONE_PASSWORD("Téléphone", true),
-    USERNAME_LOGIN("Login", true)
+    EMAIL_PASSWORD("E-mail", BuildConfig.EMAIL_PASSWORD_AUTH_PROVISIONED),
+    PHONE_PASSWORD("Téléphone", BuildConfig.EMAIL_PASSWORD_AUTH_PROVISIONED),
+    USERNAME_LOGIN("Login", BuildConfig.EMAIL_PASSWORD_AUTH_PROVISIONED)
 }
 
 /**
@@ -42,8 +44,7 @@ enum class AuthMethod(
 object PlatformSuperAdminConfig {
     const val SUPER_ADMIN_EMAIL = "lebest2london@gmail.com"
     val SUPER_ADMIN_EMAILS: Set<String> = setOf(
-        "lebest2london@gmail.com",
-        "best2london@gmail.com"
+        "lebest2london@gmail.com"
     )
 
     fun isPlatformSuperAdminEmail(rawEmail: String?): Boolean {
@@ -511,6 +512,14 @@ class AuthRepository(
         }
     }
 
+    private fun emailPasswordDisabledFailure(): EmailPasswordProviderDisabledException =
+        EmailPasswordProviderDisabledException(
+            AuthErrorMapper.mapFirebaseErrorCode("ERROR_OPERATION_NOT_ALLOWED")
+        )
+
+    private fun isEmailPasswordProviderAvailable(): Boolean =
+        FirebaseAuthInitializer.isEmailPasswordServerEnabled()
+
     suspend fun signInWithEmailCredential(
         rawEmail: String,
         password: String
@@ -520,6 +529,9 @@ class AuthRepository(
         }
         AuthInputValidator.validateSignInPassword(password)?.let {
             return Result.failure(IllegalArgumentException(it))
+        }
+        if (!isEmailPasswordProviderAvailable()) {
+            return Result.failure(emailPasswordDisabledFailure())
         }
         return try {
             val credential = EmailAuthProvider.getCredential(rawEmail.trim(), password)
@@ -551,6 +563,9 @@ class AuthRepository(
                 IllegalArgumentException("Mot de passe insuffisant : ${pwdEval.missingRequirements.joinToString(", ")}.")
             )
         }
+        if (!isEmailPasswordProviderAvailable()) {
+            return Result.failure(emailPasswordDisabledFailure())
+        }
         return try {
             val result = firebaseAuth.createUserWithEmailAndPassword(rawEmail.trim(), password).await()
             val user = result.user
@@ -571,6 +586,9 @@ class AuthRepository(
     suspend fun sendPasswordResetEmail(rawEmail: String): Result<Unit> {
         AuthInputValidator.validateEmail(rawEmail)?.let {
             return Result.failure(IllegalArgumentException(it))
+        }
+        if (!isEmailPasswordProviderAvailable()) {
+            return Result.failure(emailPasswordDisabledFailure())
         }
         return try {
             firebaseAuth.sendPasswordResetEmail(rawEmail.trim()).await()
@@ -603,6 +621,9 @@ class AuthRepository(
         }
         AuthInputValidator.validateSignInPassword(password)?.let {
             return Result.failure(IllegalArgumentException(it))
+        }
+        if (!isEmailPasswordProviderAvailable()) {
+            return Result.failure(emailPasswordDisabledFailure())
         }
         val e164 = AuthInputValidator.normalizePhoneToE164(dialCode, rawLocalNumber)
         val authId = AuthInputValidator.phoneToAuthIdentifier(e164)
@@ -637,6 +658,9 @@ class AuthRepository(
                 IllegalArgumentException("Mot de passe insuffisant : ${pwdEval.missingRequirements.joinToString(", ")}.")
             )
         }
+        if (!isEmailPasswordProviderAvailable()) {
+            return Result.failure(emailPasswordDisabledFailure())
+        }
         val e164 = AuthInputValidator.normalizePhoneToE164(dialCode, rawLocalNumber)
         val authId = AuthInputValidator.phoneToAuthIdentifier(e164)
         return try {
@@ -665,6 +689,9 @@ class AuthRepository(
         }
         AuthInputValidator.validateSignInPassword(password)?.let {
             return Result.failure(IllegalArgumentException(it))
+        }
+        if (!isEmailPasswordProviderAvailable()) {
+            return Result.failure(emailPasswordDisabledFailure())
         }
         val authId = AuthInputValidator.usernameToAuthIdentifier(rawUsername)
         return try {
@@ -696,6 +723,9 @@ class AuthRepository(
             return Result.failure(
                 IllegalArgumentException("Mot de passe insuffisant : ${pwdEval.missingRequirements.joinToString(", ")}.")
             )
+        }
+        if (!isEmailPasswordProviderAvailable()) {
+            return Result.failure(emailPasswordDisabledFailure())
         }
         val authId = AuthInputValidator.usernameToAuthIdentifier(rawUsername)
         return try {

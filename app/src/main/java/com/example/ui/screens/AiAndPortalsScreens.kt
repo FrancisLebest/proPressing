@@ -90,6 +90,7 @@ import com.example.data.ClaimRecord
 import com.example.data.ClientPortalOrderView
 import com.example.data.ClientRecord
 import com.example.data.CompanyConfig
+import com.example.data.DeliverySlot
 import com.example.data.OrderStatus
 import com.example.data.PressingOrder
 import com.example.data.QrCodeValidator
@@ -111,6 +112,7 @@ import com.example.data.PlatformSuperAdminConfig
 import com.example.data.SubscriptionPaymentRecord
 import com.example.data.SubscriptionPaymentStatus
 import com.example.data.SubscriptionRenewalPricing
+import com.example.ui.components.ClientDeliverySlotSchedulerCard
 import com.example.ui.components.GestionProBrandHeader
 import com.example.ui.components.HorizontalOrderTimeline
 import com.example.ui.components.OrderStatusChip
@@ -313,6 +315,17 @@ fun ClientPortalScreen(
     company: CompanyConfig,
     orders: List<PressingOrder>,
     services: List<ServiceItem>,
+    deliverySlots: List<DeliverySlot> = emptyList(),
+    isBusy: Boolean = false,
+    onBookDeliverySlot: (
+        slot: DeliverySlot,
+        orderNumber: String,
+        trackingToken: String,
+        clientName: String,
+        clientPhone: String,
+        deliveryAddress: String,
+        notes: String
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
     onCreateClaim: (ClaimRecord) -> Unit = {},
     onBack: () -> Unit
 ) {
@@ -499,6 +512,18 @@ fun ClientPortalScreen(
                         }
                     }
                 }
+            }
+
+            item {
+                ClientDeliverySlotSchedulerCard(
+                    deliverySlots = deliverySlots,
+                    defaultOrderNumber = sanitizedOrderView?.orderNumber.orEmpty(),
+                    defaultTrackingToken = if (sanitizedOrderView != null) normalizedToken else "",
+                    defaultAddress = company.commune.ifBlank { company.city },
+                    agencyFilter = sanitizedOrderView?.agencyName,
+                    isBusy = isBusy,
+                    onBookSlot = onBookDeliverySlot
+                )
             }
 
             item {

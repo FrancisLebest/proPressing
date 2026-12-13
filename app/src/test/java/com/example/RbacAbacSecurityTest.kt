@@ -9,6 +9,7 @@ import com.example.data.AtomicPermissionRegistry
 import com.example.data.AuthorizationDecision
 import com.example.data.AuthorizationEngine
 import com.example.data.EmployeeRecord
+import com.example.data.FeatureGovernanceRegistry
 import com.example.data.ManagerAccessPolicy
 import com.example.data.ManagerPermissionProfile
 import com.example.data.OrderStatus
@@ -429,5 +430,26 @@ class RbacAbacSecurityTest {
         assertFalse(workshopSession.canAccessRoute("pos_cash"))
         assertFalse(workshopSession.canAccessRoute("staff"))
         assertFalse(workshopSession.canAccessRoute("saas_admin"))
+    }
+
+    @Test
+    fun featureGovernanceRegistryContainsExact610UniqueFeaturesAnd20SecurityChecks() {
+        assertEquals(170, FeatureGovernanceRegistry.superAdminFeatures.size)
+        assertEquals(340, FeatureGovernanceRegistry.adminPressingFeatures.size)
+        assertEquals(100, FeatureGovernanceRegistry.managerPressingFeatures.size)
+        assertEquals(610, FeatureGovernanceRegistry.allFeatures.size)
+        assertEquals(610, FeatureGovernanceRegistry.byId.size)
+
+        // Verify boundary IDs across all three roles
+        assertTrue(FeatureGovernanceRegistry.byId.containsKey("SA01"))
+        assertTrue(FeatureGovernanceRegistry.byId.containsKey("SA170"))
+        assertTrue(FeatureGovernanceRegistry.byId.containsKey("AP01"))
+        assertTrue(FeatureGovernanceRegistry.byId.containsKey("AP340"))
+        assertTrue(FeatureGovernanceRegistry.byId.containsKey("GP01"))
+        assertTrue(FeatureGovernanceRegistry.byId.containsKey("GP100"))
+
+        // Verify 20 mandatory RBAC/ABAC security checks
+        assertEquals(20, FeatureGovernanceRegistry.securityValidationChecklist.size)
+        assertTrue(FeatureGovernanceRegistry.securityValidationChecklist.all { it.verified })
     }
 }

@@ -8,6 +8,7 @@ import com.example.core.FirebaseAuthInitializer
 import com.example.core.GoogleCredentialOutcome
 import com.example.core.fetchInteractiveGoogleIdToken
 import com.example.core.fetchSilentGoogleIdToken
+import com.example.data.AdminBootstrap
 import com.example.data.AdminBootstrapResult
 import com.example.data.AdminProvisioningManager
 import com.example.data.AuthErrorMapper
@@ -28,13 +29,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+import com.example.BuildConfig
+
 data class AuthUiState(
-    val selectedMethod: AuthMethod = AuthMethod.EMAIL_PASSWORD,
+    val selectedMethod: AuthMethod = AuthMethod.GOOGLE,
     val isRegistrationMode: Boolean = false,
     val isLoading: Boolean = false,
     val isAutoSigningIn: Boolean = false,
     val isProfileUpdating: Boolean = false,
-    val isEmailProviderDisabled: Boolean = false,
+    val isEmailProviderDisabled: Boolean = !BuildConfig.EMAIL_PASSWORD_AUTH_PROVISIONED,
     val errorMessage: String? = null,
     val infoMessage: String? = null
 )
@@ -118,6 +121,9 @@ class AuthViewModel(
                 }
             )
             val outcome = manager.ensureAdminExists()
+            if (BuildConfig.ALLOW_CLIENT_ADMIN_BOOTSTRAP) {
+                AdminBootstrap.ensureAdminExists(appCtx)
+            }
             _adminBootstrapResult.value = outcome
             if (outcome is AdminBootstrapResult.ProviderDisabledInConsole) {
                 _uiState.update { it.copy(isEmailProviderDisabled = true) }
@@ -252,6 +258,7 @@ class AuthViewModel(
 
     fun signInWithEmail(email: String, password: String) {
         if (_uiState.value.isLoading) return
+        if (shortCircuitIfEmailProviderDisabled()) return
         if (checkRateLimitBlocked()) return
         AuthInputValidator.validateEmail(email)?.let { err ->
             _uiState.update { it.copy(errorMessage = err, infoMessage = null) }
@@ -265,7 +272,6 @@ class AuthViewModel(
             _uiState.update {
                 it.copy(
                     isLoading = true,
-                    isEmailProviderDisabled = false,
                     errorMessage = null,
                     infoMessage = null
                 )
@@ -289,6 +295,7 @@ class AuthViewModel(
         acceptedTerms: Boolean
     ) {
         if (_uiState.value.isLoading) return
+        if (shortCircuitIfEmailProviderDisabled()) return
         val errors = AuthInputValidator.validateRegistration(
             fullName = fullName,
             email = email,
@@ -304,7 +311,6 @@ class AuthViewModel(
             _uiState.update {
                 it.copy(
                     isLoading = true,
-                    isEmailProviderDisabled = false,
                     errorMessage = null,
                     infoMessage = null
                 )
@@ -322,6 +328,7 @@ class AuthViewModel(
 
     fun sendPasswordReset(email: String) {
         if (_uiState.value.isLoading) return
+        if (shortCircuitIfEmailProviderDisabled()) return
         AuthInputValidator.validateEmail(email)?.let { err ->
             _uiState.update { it.copy(errorMessage = err, infoMessage = null) }
             return
@@ -330,7 +337,6 @@ class AuthViewModel(
             _uiState.update {
                 it.copy(
                     isLoading = true,
-                    isEmailProviderDisabled = false,
                     errorMessage = null,
                     infoMessage = null
                 )
@@ -352,6 +358,7 @@ class AuthViewModel(
 
     fun signInWithPhone(dialCode: String, localNumber: String, password: String) {
         if (_uiState.value.isLoading) return
+        if (shortCircuitIfEmailProviderDisabled()) return
         if (checkRateLimitBlocked()) return
         AuthInputValidator.validatePhone(dialCode, localNumber)?.let { err ->
             _uiState.update { it.copy(errorMessage = err, infoMessage = null) }
@@ -365,7 +372,6 @@ class AuthViewModel(
             _uiState.update {
                 it.copy(
                     isLoading = true,
-                    isEmailProviderDisabled = false,
                     errorMessage = null,
                     infoMessage = null
                 )
@@ -390,6 +396,7 @@ class AuthViewModel(
         acceptedTerms: Boolean
     ) {
         if (_uiState.value.isLoading) return
+        if (shortCircuitIfEmailProviderDisabled()) return
         val errors = AuthInputValidator.validatePhoneRegistration(
             fullName = fullName,
             dialCode = dialCode,
@@ -406,7 +413,6 @@ class AuthViewModel(
             _uiState.update {
                 it.copy(
                     isLoading = true,
-                    isEmailProviderDisabled = false,
                     errorMessage = null,
                     infoMessage = null
                 )
@@ -424,6 +430,7 @@ class AuthViewModel(
 
     fun signInWithUsername(username: String, password: String) {
         if (_uiState.value.isLoading) return
+        if (shortCircuitIfEmailProviderDisabled()) return
         if (checkRateLimitBlocked()) return
         AuthInputValidator.validateUsername(username)?.let { err ->
             _uiState.update { it.copy(errorMessage = err, infoMessage = null) }
@@ -437,7 +444,6 @@ class AuthViewModel(
             _uiState.update {
                 it.copy(
                     isLoading = true,
-                    isEmailProviderDisabled = false,
                     errorMessage = null,
                     infoMessage = null
                 )
@@ -461,6 +467,7 @@ class AuthViewModel(
         acceptedTerms: Boolean
     ) {
         if (_uiState.value.isLoading) return
+        if (shortCircuitIfEmailProviderDisabled()) return
         val errors = AuthInputValidator.validateUsernameRegistration(
             fullName = fullName,
             rawUsername = username,
@@ -476,7 +483,6 @@ class AuthViewModel(
             _uiState.update {
                 it.copy(
                     isLoading = true,
-                    isEmailProviderDisabled = false,
                     errorMessage = null,
                     infoMessage = null
                 )

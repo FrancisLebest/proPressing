@@ -1122,4 +1122,276 @@ class PressingRepository(
             Result.failure(e)
         }
     }
+
+    // --- DELIVERY SCHEDULING (SLOTS & CLIENT BOOKINGS) ---
+
+    fun observeDeliverySlots(userId: String): Flow<List<DeliverySlot>> = flow {
+        requireUserId(userId)
+        val path = "users/$userId/delivery_slots"
+        emitAll(
+            userDoc(userId).collection("delivery_slots")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(DeliverySlot::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedWith(compareBy<DeliverySlot> { it.dateIso }.thenBy { it.startTime })
+                }
+                .logAndRethrow(userId, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun saveDeliverySlot(userId: String, slot: DeliverySlot): Result<String> {
+        val validationError = DeliverySlotAvailability.validateSlotInput(slot)
+        if (validationError != null) {
+            return Result.failure(IllegalArgumentException(validationError))
+        }
+        val path = "users/$userId/delivery_slots"
+        return try {
+            requireUserId(userId)
+            val col = userDoc(userId).collection("delivery_slots")
+            if (slot.id.isBlank()) {
+                val docRef = col.document()
+                docRef.set(slot.toCreateMap(userId)).await()
+                Result.success(docRef.id)
+            } else {
+                val docRef = col.document(slot.id)
+                docRef.update(slot.toConfigUpdateMap()).await()
+                Result.success(slot.id)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleDeliverySlotActive(
+        userId: String,
+        slotId: String,
+        active: Boolean
+    ): Result<Unit> {
+        val path = "users/$userId/delivery_slots/$slotId"
+        return try {
+            requireUserId(userId)
+            require(slotId.isNotBlank())
+            userDoc(userId).collection("delivery_slots").document(slotId).update(
+                mapOf(
+                    "active" to active,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteDeliverySlot(userId: String, slotId: String): Result<Unit> {
+        val path = "users/$userId/delivery_slots/$slotId"
+        return try {
+            requireUserId(userId)
+            require(slotId.isNotBlank())
+            userDoc(userId).collection("delivery_slots").document(slotId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeDeliveryBookings(userId: String): Flow<List<DeliveryBooking>> = flow {
+        requireUserId(userId)
+        val path = "users/$userId/delivery_bookings"
+        emitAll(
+            userDoc(userId).collection("delivery_bookings")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(DeliveryBooking::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedWith(compareBy<DeliveryBooking> { it.dateIso }.thenBy { it.timeRange })
+                }
+                .logAndRethrow(userId, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun bookDeliverySlot(
+        userId: String,
+        slotId: String,
+        booking: DeliveryBooking
+    ): Result<String> {
+        val path = "users/$userId/delivery_bookings"
+        return try {
+            requireUserId(userId)
+            require(slotId.isNotBlank()) { "Créneau invalide." }
+            require(booking.clientName.isNotBlank()) { "Nom du client requis." }
+            require(booking.deliveryAddress.isNotBlank()) { "Adresse de livraison requise." }
+
+            val slotRef = userDoc(userId).collection("delivery_slots").document(slotId)
+            val bookingRef = userDoc(userId).collection("delivery_bookings").document()
+
+            db.runTransaction { tx ->
+                val slotSnap = tx.get(slotRef)
+                if (!slotSnap.exists()) {
+                    throw IllegalStateException("Ce créneau de livraison n'existe plus.")
+                }
+                val isActive = slotSnap.getBoolean("active") == true
+                val maxCap = (slotSnap.getLong("maxCapacity") ?: 0L).toInt()
+                val booked = (slotSnap.getLong("bookedCount") ?: 0L).toInt()
+                if (!isActive) {
+                    throw IllegalStateException("Ce créneau a été désactivé par le gérant.")
+                }
+                if (booked >= maxCap) {
+                    throw IllegalStateException("Ce créneau est complet. Veuillez choisir une autre plage horaire.")
+                }
+
+                val slotDate = slotSnap.getString("dateIso").orEmpty()
+                val slotStart = slotSnap.getString("startTime").orEmpty()
+                val slotEnd = slotSnap.getString("endTime").orEmpty()
+                val slotZone = slotSnap.getString("zone").orEmpty()
+                val slotAgency = slotSnap.getString("agencyName").orEmpty()
+
+                val canonicalBooking = booking.copy(
+                    slotId = slotId,
+                    agencyName = slotAgency.ifBlank { booking.agencyName },
+                    deliveryZone = booking.deliveryZone.ifBlank { slotZone },
+                    dateIso = slotDate.ifBlank { booking.dateIso },
+                    timeRange = if (slotStart.isNotBlank() && slotEnd.isNotBlank()) "$slotStart - $slotEnd" else booking.timeRange
+                )
+
+                tx.update(
+                    slotRef,
+                    mapOf(
+                        "bookedCount" to (booked + 1),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                tx.set(bookingRef, canonicalBooking.toCreateMap(userId))
+                bookingRef.id
+            }.await()
+
+            Result.success(bookingRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateDeliveryBookingStatus(
+        userId: String,
+        bookingId: String,
+        slotId: String,
+        newStatus: DeliveryBookingStatus
+    ): Result<Unit> {
+        val path = "users/$userId/delivery_bookings/$bookingId"
+        return try {
+            requireUserId(userId)
+            require(bookingId.isNotBlank())
+            val bookingRef = userDoc(userId).collection("delivery_bookings").document(bookingId)
+            val slotRef = userDoc(userId).collection("delivery_slots").document(slotId)
+
+            db.runTransaction { tx ->
+                val bookingSnap = tx.get(bookingRef)
+                val currentStatus = bookingSnap.getString("status").orEmpty()
+                val slotSnap = if (slotId.isNotBlank() && newStatus == DeliveryBookingStatus.CANCELLED && currentStatus != DeliveryBookingStatus.CANCELLED.name) {
+                    tx.get(slotRef)
+                } else {
+                    null
+                }
+
+                tx.update(
+                    bookingRef,
+                    mapOf(
+                        "status" to newStatus.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                if (slotSnap != null && slotSnap.exists()) {
+                    val booked = (slotSnap.getLong("bookedCount") ?: 0L).toInt()
+                    if (booked > 0) {
+                        tx.update(
+                            slotRef,
+                            mapOf(
+                                "bookedCount" to (booked - 1),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                }
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- GRANULAR AGENT DELEGATIONS ---
+
+    fun observeAgentDelegations(userId: String): Flow<List<AgentDelegation>> = flow {
+        requireUserId(userId)
+        val path = "users/$userId/agent_delegations"
+        emitAll(
+            userDoc(userId).collection("agent_delegations")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(AgentDelegation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.updatedAt?.seconds ?: 0L }
+                }
+                .logAndRethrow(userId, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun saveAgentDelegation(
+        userId: String,
+        delegation: AgentDelegation
+    ): Result<String> {
+        val docId = delegation.id.ifBlank {
+            delegation.delegateEmployeeId.ifBlank { "del_${delegation.delegateName.hashCode().toUInt()}" }
+        }.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(100)
+        val path = "users/$userId/agent_delegations/$docId"
+        return try {
+            requireUserId(userId)
+            val docRef = userDoc(userId).collection("agent_delegations").document(docId)
+            val exists = docRef.get().await().exists()
+            docRef.set(delegation.toFirestoreMap(userId, isCreate = !exists)).await()
+            Result.success(docId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun revokeAgentDelegation(
+        userId: String,
+        delegationId: String
+    ): Result<Unit> {
+        val path = "users/$userId/agent_delegations/$delegationId"
+        return try {
+            requireUserId(userId)
+            require(delegationId.isNotBlank())
+            userDoc(userId).collection("agent_delegations").document(delegationId).update(
+                mapOf(
+                    "active" to false,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
 }

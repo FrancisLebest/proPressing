@@ -225,7 +225,7 @@
       "description": "Registre sécurisé des comptes Super-Admin autorisés de la plateforme Gestion Pro Africa.",
       "type": "object",
       "properties": {
-        "email": { "type": "string", "enum": ["lebest2london@gmail.com", "best2london@gmail.com"] },
+        "email": { "type": "string", "enum": ["lebest2london@gmail.com"] },
         "displayName": { "type": "string" },
         "role": { "type": "string", "enum": ["SUPER_ADMIN"] },
         "active": { "type": "boolean" },
@@ -236,6 +236,73 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "displayName", "role", "active", "provider", "bootstrapSource", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "DeliverySlot": {
+      "title": "DeliverySlot",
+      "description": "Créneau horaire de livraison configuré par le gérant du pressing avec capacité maximale et compteur transactionnel.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "agencyName": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "zone": { "type": "string" },
+        "driverName": { "type": "string" },
+        "maxCapacity": { "type": "integer" },
+        "bookedCount": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "agencyName", "dateIso", "startTime", "endTime", "zone", "driverName", "maxCapacity", "bookedCount", "active", "createdAt", "updatedAt"]
+    },
+    "DeliveryBooking": {
+      "title": "DeliveryBooking",
+      "description": "Réservation de créneau de livraison effectuée par le client.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "slotId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "trackingToken": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientPhone": { "type": "string" },
+        "deliveryAddress": { "type": "string" },
+        "deliveryZone": { "type": "string" },
+        "agencyName": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "timeRange": { "type": "string" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "IN_TRANSIT", "DELIVERED", "CANCELLED"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "slotId", "orderNumber", "trackingToken", "clientName", "clientPhone", "deliveryAddress", "deliveryZone", "agencyName", "dateIso", "timeRange", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "AgentDelegation": {
+      "title": "AgentDelegation",
+      "description": "Délégation granulaire de permissions atomiques accordée à un agent sans escalade de privilèges.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "delegateEmployeeId": { "type": "string" },
+        "delegateName": { "type": "string" },
+        "delegateRoleCode": { "type": "string" },
+        "allowedAgencies": { "type": "array" },
+        "delegatedAtomicCodes": { "type": "array" },
+        "deniedAtomicCodes": { "type": "array" },
+        "maxDiscountPercent": { "type": "integer" },
+        "maxRefundFcfa": { "type": "integer" },
+        "expiresAtMillis": { "type": "integer" },
+        "canManageSubRoles": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "grantedBy": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "delegateEmployeeId", "delegateName", "delegateRoleCode", "allowedAgencies", "delegatedAtomicCodes", "deniedAtomicCodes", "maxDiscountPercent", "maxRefundFcfa", "expiresAtMillis", "canManageSubRoles", "active", "grantedBy", "notes", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -274,6 +341,18 @@
     "/users/{userId}/claims/{claimId}": {
       "schema": { "$ref": "#/entities/ClaimRecord" },
       "description": "Réclamations clients et tickets de suivi qualité."
+    },
+    "/users/{userId}/delivery_slots/{slotId}": {
+      "schema": { "$ref": "#/entities/DeliverySlot" },
+      "description": "Créneaux horaires de livraison configurés par le gérant du pressing."
+    },
+    "/users/{userId}/delivery_bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/DeliveryBooking" },
+      "description": "Réservations de créneaux de livraison sélectionnés par les clients."
+    },
+    "/users/{userId}/agent_delegations/{delegationId}": {
+      "schema": { "$ref": "#/entities/AgentDelegation" },
+      "description": "Délégations granulaires de permissions par agent sous contrôle anti-escalade."
     }
   }
 }

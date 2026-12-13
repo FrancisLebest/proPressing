@@ -131,6 +131,7 @@ import com.example.ui.components.GPACenterFabBottomBar
 import com.example.ui.components.GPASupportSessionBanner
 import com.example.ui.components.GpaBottomNavEntry
 import com.example.ui.components.GestionProBrandHeader
+import com.example.ui.components.GestionProOfficialLogoCard
 import com.example.ui.components.RoleBadgeChip
 import com.example.ui.theme.AfricaGold
 import com.example.ui.theme.AmberContainer
@@ -188,6 +189,9 @@ fun MainWorkspace(
     val supportSession by viewModel.supportSession.collectAsStateWithLifecycle()
     val subscriptionPayments by viewModel.subscriptionPaymentsState.collectAsStateWithLifecycle()
     val geniusPayState by viewModel.geniusPayState.collectAsStateWithLifecycle()
+    val deliverySlots by viewModel.deliverySlotsState.collectAsStateWithLifecycle()
+    val deliveryBookings by viewModel.deliveryBookingsState.collectAsStateWithLifecycle()
+    val agentDelegations by viewModel.agentDelegationsState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     var notifPermissionGranted by remember {
@@ -287,6 +291,10 @@ fun MainWorkspace(
                 isBusy = isBusy,
                 garmentVisionState = garmentVisionState,
                 activeSession = activeRoleSession,
+                deliverySlots = deliverySlots,
+                onBookSelectedSlot = { slot, ordNum, cName, cPhone, addr ->
+                    viewModel.bookClientDeliverySlot(slot, ordNum, "", cName, cPhone, addr)
+                },
                 onAnalyzeGarmentPhoto = { bmp -> viewModel.analyzeGarmentPhoto(bmp) },
                 onResetVision = { viewModel.resetGarmentVision() },
                 onQuickAddClient = { cli, cb -> viewModel.saveClient(cli, cb) },
@@ -352,6 +360,7 @@ fun MainWorkspace(
                 auditLog = auditLog,
                 managerPolicies = managerPolicies,
                 approvalRequests = approvalRequests,
+                agentDelegations = agentDelegations,
                 onTogglePermission = { role, perm -> viewModel.toggleRolePermission(role, perm) },
                 onResetRolePermissions = { role -> viewModel.resetRolePermissions(role) },
                 onSaveManagerPolicy = { policy -> viewModel.saveManagerPolicy(policy) },
@@ -361,6 +370,8 @@ fun MainWorkspace(
                 onReviewApprovalRequest = { req, approve, note ->
                     viewModel.reviewApprovalRequest(req, approve, note)
                 },
+                onSaveAgentDelegation = { delegation -> viewModel.saveAgentDelegation(delegation) },
+                onRevokeAgentDelegation = { delegation -> viewModel.revokeAgentDelegation(delegation) },
                 onBack = { currentRoute = "dashboard" }
             )
             return
@@ -407,6 +418,13 @@ fun MainWorkspace(
                 orders = orders,
                 employees = employees,
                 activeSession = activeRoleSession,
+                deliverySlots = deliverySlots,
+                deliveryBookings = deliveryBookings,
+                onSaveDeliverySlot = { slot -> viewModel.saveDeliverySlot(slot) },
+                onToggleDeliverySlotActive = { slot, active -> viewModel.toggleDeliverySlotActive(slot, active) },
+                onDeleteDeliverySlot = { slot -> viewModel.deleteDeliverySlot(slot) },
+                onGenerateWeekSlots = { ag, z, drv, cap -> viewModel.generateStandardDeliveryWeek(ag, z, drv, cap) },
+                onUpdateBookingStatus = { booking, st -> viewModel.updateDeliveryBookingStatus(booking, st) },
                 onAssignDelivery = { o, drv, z, done -> viewModel.assignDelivery(o, drv, z, done) },
                 onOpenOrder = { id -> selectedOrderId = id; currentRoute = "order_detail" },
                 onBack = { currentRoute = "dashboard" }
@@ -442,6 +460,11 @@ fun MainWorkspace(
                 company = company,
                 orders = orders,
                 services = services,
+                deliverySlots = deliverySlots,
+                isBusy = isBusy,
+                onBookDeliverySlot = { slot, ordNum, token, cName, cPhone, addr, notes ->
+                    viewModel.bookClientDeliverySlot(slot, ordNum, token, cName, cPhone, addr, notes)
+                },
                 onCreateClaim = { viewModel.createClaim(it) },
                 onBack = { currentRoute = "dashboard" }
             )
@@ -722,9 +745,13 @@ fun MainWorkspace(
                             .verticalScroll(rememberScrollState())
                             .padding(vertical = 12.dp)
                     ) {
-                        GestionProBrandHeader(
-                            compact = true,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        GestionProOfficialLogoCard(
+                            maxHeight = 96.dp,
+                            showGoldBorder = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .testTag("drawer_official_logo")
                         )
                         // Read-only locked operator & agency card (no role switching from sidebar)
                         Surface(

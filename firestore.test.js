@@ -847,14 +847,15 @@ test("Anti-privilege escalation, Cash Close Z immutability, and trackingToken im
   );
 });
 
-test("admins collection: strictly restricted to authorized Platform Super-Admins with immutable delete protection", async () => {
+test("admins collection: strictly restricted to lebest2london@gmail.com with immutable delete protection", async () => {
   const ts = pastDate(2000);
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   const regularDb = testEnv.authenticatedContext(ALICE_UID, { email: "director@pressing.ci" }).firestore();
-  const superAdminDb = testEnv.authenticatedContext("super_admin_uid", { email: "best2london@gmail.com" }).firestore();
+  const typoAdminDb = testEnv.authenticatedContext("typo_uid", { email: "best2london@gmail.com" }).firestore();
+  const superAdminDb = testEnv.authenticatedContext("super_admin_uid", { email: "lebest2london@gmail.com" }).firestore();
 
   const validAdminDoc = {
-    email: "best2london@gmail.com",
+    email: "lebest2london@gmail.com",
     displayName: "Super-Admin Gestion Pro Africa",
     role: "SUPER_ADMIN",
     active: true,
@@ -865,21 +866,26 @@ test("admins collection: strictly restricted to authorized Platform Super-Admins
     updatedAt: ts,
   };
 
-  // Unauthenticated and regular users cannot read, list, or create in /admins
-  await assertFails(unauthDb.collection("admins").doc("best2london_gmail_com").get());
-  await assertFails(unauthDb.collection("admins").doc("best2london_gmail_com").set(validAdminDoc));
-  await assertFails(regularDb.collection("admins").doc("best2london_gmail_com").get());
-  await assertFails(regularDb.collection("admins").where("email", "==", "best2london@gmail.com").get());
-  await assertFails(regularDb.collection("admins").doc("best2london_gmail_com").set({
+  // Unauthenticated, regular users, and typo email cannot read, list, or create in /admins
+  await assertFails(unauthDb.collection("admins").doc("lebest2london_gmail_com").get());
+  await assertFails(unauthDb.collection("admins").doc("lebest2london_gmail_com").set(validAdminDoc));
+  await assertFails(regularDb.collection("admins").doc("lebest2london_gmail_com").get());
+  await assertFails(regularDb.collection("admins").where("email", "==", "lebest2london@gmail.com").get());
+  await assertFails(regularDb.collection("admins").doc("lebest2london_gmail_com").set({
     ...validAdminDoc,
     createdByUid: ALICE_UID,
   }));
+  await assertFails(typoAdminDb.collection("admins").doc("best2london_gmail_com").set({
+    ...validAdminDoc,
+    email: "best2london@gmail.com",
+    createdByUid: "typo_uid",
+  }));
 
-  // Authorized Super-Admin can create, read, query, and update allowed fields
-  await assertSucceeds(superAdminDb.collection("admins").doc("best2london_gmail_com").set(validAdminDoc));
-  await assertSucceeds(superAdminDb.collection("admins").doc("best2london_gmail_com").get());
-  await assertSucceeds(superAdminDb.collection("admins").where("email", "==", "best2london@gmail.com").limit(1).get());
-  await assertSucceeds(superAdminDb.collection("admins").doc("best2london_gmail_com").update({
+  // Authorized Super-Admin (lebest2london@gmail.com) can create, read, query, and update allowed fields
+  await assertSucceeds(superAdminDb.collection("admins").doc("lebest2london_gmail_com").set(validAdminDoc));
+  await assertSucceeds(superAdminDb.collection("admins").doc("lebest2london_gmail_com").get());
+  await assertSucceeds(superAdminDb.collection("admins").where("email", "==", "lebest2london@gmail.com").limit(1).get());
+  await assertSucceeds(superAdminDb.collection("admins").doc("lebest2london_gmail_com").update({
     displayName: "Super-Admin Principal",
     updatedAt: pastDate(500),
   }));
@@ -889,14 +895,164 @@ test("admins collection: strictly restricted to authorized Platform Super-Admins
     ...validAdminDoc,
     email: "attacker@example.com",
   }));
+  await assertFails(superAdminDb.collection("admins").doc("typo_admin").set({
+    ...validAdminDoc,
+    email: "best2london@gmail.com",
+  }));
   await assertFails(superAdminDb.collection("admins").doc("spoofed_uid").set({
     ...validAdminDoc,
     createdByUid: "other_uid",
   }));
 
   // Delete is strictly forbidden
-  await assertFails(superAdminDb.collection("admins").doc("best2london_gmail_com").delete());
+  await assertFails(superAdminDb.collection("admins").doc("lebest2london_gmail_com").delete());
 });
+
+test("Delivery scheduling: manager slot config, anti-overbooking capacity increment, and immutable bookings", async () => {
+  const ts = pastDate(3000);
+  const managerDb = testEnv.authenticatedContext(ALICE_UID, { role: "GERANT_AGENCE", agency: "Agence Cocody" }).firestore();
+  const operatorDb = testEnv.authenticatedContext(ALICE_UID, { role: "OPERATEUR", agency: "Agence Cocody" }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { role: "DIRECTEUR" }).firestore();
+
+  const validSlot = {
+    userId: ALICE_UID,
+    agencyName: "Agence Cocody",
+    dateIso: "2026-12-05",
+    startTime: "09:00",
+    endTime: "11:00",
+    zone: "Cocody Angre",
+    driverName: "Moussa Livreur",
+    maxCapacity: 1,
+    bookedCount: 0,
+    active: true,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  // Non-financial operator cannot configure delivery slots
+  await assertFails(
+    operatorDb.collection("users").doc(ALICE_UID).collection("delivery_slots").doc("slot_op").set(validSlot)
+  );
+
+  // Manager configures valid delivery slot
+  await assertSucceeds(
+    managerDb.collection("users").doc(ALICE_UID).collection("delivery_slots").doc("slot_1").set(validSlot)
+  );
+
+  // Client booking increment (+1) succeeds within maxCapacity
+  await assertSucceeds(
+    managerDb.collection("users").doc(ALICE_UID).collection("delivery_slots").doc("slot_1").update({
+      bookedCount: 1,
+      updatedAt: pastDate(1500),
+    })
+  );
+
+  // Overbooking beyond maxCapacity fails
+  await assertFails(
+    managerDb.collection("users").doc(ALICE_UID).collection("delivery_slots").doc("slot_1").update({
+      bookedCount: 2,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Deleting a slot with active bookings fails
+  await assertFails(
+    managerDb.collection("users").doc(ALICE_UID).collection("delivery_slots").doc("slot_1").delete()
+  );
+
+  // Delivery booking creation + status progression + cross-tenant isolation
+  const validBooking = {
+    userId: ALICE_UID,
+    slotId: "slot_1",
+    orderNumber: "PRESS-2026-0001",
+    trackingToken: "TRK-ABCD-EFGH-JKLM",
+    clientName: "Koffi Serge",
+    clientPhone: "+2250701020304",
+    deliveryAddress: "Cocody Angre 8e Tranche",
+    deliveryZone: "Cocody Angre",
+    agencyName: "Agence Cocody",
+    dateIso: "2026-12-05",
+    timeRange: "09:00 - 11:00",
+    status: "SCHEDULED",
+    notes: "Appeler a l'arrivee",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  await assertSucceeds(
+    managerDb.collection("users").doc(ALICE_UID).collection("delivery_bookings").doc("bkg_1").set(validBooking)
+  );
+  await assertSucceeds(
+    managerDb.collection("users").doc(ALICE_UID).collection("delivery_bookings").doc("bkg_1").update({
+      status: "DELIVERED",
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("delivery_bookings").doc("bkg_1").get()
+  );
+  await assertFails(
+    managerDb.collection("users").doc(ALICE_UID).collection("delivery_bookings").doc("bkg_1").delete()
+  );
+});
+
+test("Agent delegations: granular permissions restricted to Director with anti-escalation guards", async () => {
+  const ts = pastDate(3000);
+  const directorDb = testEnv.authenticatedContext(ALICE_UID, { role: "DIRECTEUR" }).firestore();
+  const managerDb = testEnv.authenticatedContext(ALICE_UID, { role: "GERANT_AGENCE", agency: "Agence Cocody" }).firestore();
+
+  const validDelegation = {
+    userId: ALICE_UID,
+    delegateEmployeeId: "emp_livreur_1",
+    delegateName: "Konan Livreur",
+    delegateRoleCode: "LIVREUR",
+    allowedAgencies: ["Agence Cocody"],
+    delegatedAtomicCodes: ["orders.view_branch", "deliveries.view_assigned", "deliveries.update_status"],
+    deniedAtomicCodes: [],
+    maxDiscountPercent: 5,
+    maxRefundFcfa: 5000,
+    expiresAtMillis: Date.now() + 86400000,
+    canManageSubRoles: false,
+    active: true,
+    grantedBy: "Directeur",
+    notes: "Renfort week-end",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  // Non-director manager CANNOT create delegations (anti-escalation)
+  await assertFails(
+    managerDb.collection("users").doc(ALICE_UID).collection("agent_delegations").doc("del_1").set(validDelegation)
+  );
+
+  // Director CANNOT grant sub-delegation or non-delegable platform/user-admin permissions
+  await assertFails(
+    directorDb.collection("users").doc(ALICE_UID).collection("agent_delegations").doc("del_sub").set({
+      ...validDelegation,
+      canManageSubRoles: true,
+    })
+  );
+  await assertFails(
+    directorDb.collection("users").doc(ALICE_UID).collection("agent_delegations").doc("del_esc").set({
+      ...validDelegation,
+      delegatedAtomicCodes: ["orders.view_branch", "users.assign_permissions"],
+    })
+  );
+
+  // Valid granular delegation succeeds and can be revoked via active=false, never deleted
+  await assertSucceeds(
+    directorDb.collection("users").doc(ALICE_UID).collection("agent_delegations").doc("del_1").set(validDelegation)
+  );
+  await assertSucceeds(
+    directorDb.collection("users").doc(ALICE_UID).collection("agent_delegations").doc("del_1").update({
+      active: false,
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertFails(
+    directorDb.collection("users").doc(ALICE_UID).collection("agent_delegations").doc("del_1").delete()
+  );
+});
+
 
 
 

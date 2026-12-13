@@ -53,6 +53,7 @@ import com.example.ui.screens.OnboardingPrefs
 import com.example.ui.screens.SetupWizardScreen
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.PressingProTheme
+import com.example.ui.viewmodel.AdminViewModel
 import com.example.ui.viewmodel.AuthUiState
 import com.example.ui.viewmodel.AuthViewModel
 import com.example.ui.viewmodel.PressingViewModel
@@ -108,8 +109,13 @@ fun AppRoot(
 ) {
     val context = LocalContext.current
     val authViewModel: AuthViewModel = viewModel()
+    val adminViewModel: AdminViewModel = viewModel()
     val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
     val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        adminViewModel.ensureAdminExists(context.applicationContext)
+    }
 
     var splashCompleted by remember { mutableStateOf(false) }
     var onboardingCompleted by remember {
@@ -142,6 +148,7 @@ fun AppRoot(
                     userProfile = userProfile,
                     authUiState = authUiState,
                     authViewModel = authViewModel,
+                    adminViewModel = adminViewModel,
                     themeMode = themeMode,
                     isDarkTheme = isDarkTheme,
                     onSelectThemeMode = onSelectThemeMode,
@@ -157,6 +164,7 @@ private fun AuthenticatedPressingApp(
     userProfile: AuthUserProfile,
     authUiState: AuthUiState,
     authViewModel: AuthViewModel,
+    adminViewModel: AdminViewModel,
     themeMode: AppThemeMode,
     isDarkTheme: Boolean,
     onSelectThemeMode: (AppThemeMode) -> Unit,
@@ -194,11 +202,17 @@ private fun AuthenticatedPressingApp(
     val companyState by viewModel.companyState.collectAsStateWithLifecycle()
     val servicesState by viewModel.servicesState.collectAsStateWithLifecycle()
     val employeesState by viewModel.employeesState.collectAsStateWithLifecycle()
+    val activeRoleSession by viewModel.activeRoleSession.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     var forceSetupWizard by remember { mutableStateOf(false) }
 
+    LaunchedEffect(userProfile.uid, userProfile.email, activeRoleSession) {
+        adminViewModel.syncAuthorizationState(userProfile, activeRoleSession)
+    }
+
     LaunchedEffect(userProfile.uid, userProfile.email) {
         if (PlatformSuperAdminConfig.isPlatformSuperAdminEmail(userProfile.email)) {
+            adminViewModel.ensureAdminExists(context.applicationContext, forceRecheck = true)
             viewModel.ensureAdminExistsIfSuperAdmin()
         }
     }

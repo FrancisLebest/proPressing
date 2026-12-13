@@ -20,6 +20,9 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    val emailPasswordEnabled = (System.getenv("ENABLE_FIREBASE_EMAIL_PASSWORD_AUTH") ?: "false")
+      .equals("true", ignoreCase = true)
+    buildConfigField("boolean", "EMAIL_PASSWORD_AUTH_PROVISIONED", emailPasswordEnabled.toString())
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

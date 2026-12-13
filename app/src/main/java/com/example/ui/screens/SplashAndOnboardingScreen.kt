@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.PressingNotificationManager
 import com.example.ui.components.GestionProAfricaEmblem
+import com.example.ui.components.GestionProOfficialLogoCard
 import com.example.ui.theme.AfricaGold
 import com.example.ui.theme.AfricaGoldBright
 import com.example.ui.theme.DeepNavySurface
@@ -149,61 +150,23 @@ fun BrandSplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Brand Identity Block
+            // Top Brand Identity Block featuring official full GESTION PRO AFRICA logo
             Column(
                 modifier = Modifier
-                    .padding(top = 36.dp, start = 24.dp, end = 24.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(top = 32.dp, start = 20.dp, end = 20.dp)
                     .scale(scaleAnim.value)
                     .alpha(alphaAnim.value),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                GestionProAfricaEmblem(size = 82.dp)
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.ExtraBold)) {
-                            append("GESTION\nPRO ")
-                        }
-                        withStyle(SpanStyle(color = AfricaGold, fontWeight = FontWeight.ExtraBold)) {
-                            append("AFRICA")
-                        }
-                    },
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        fontSize = 30.sp,
-                        lineHeight = 34.sp,
-                        letterSpacing = 0.8.sp
-                    ),
-                    textAlign = TextAlign.Center
-                )
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = RoyalBlue,
-                    shadowElevation = 4.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Checkroom,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "Pressing Pro",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                }
-                Text(
-                    text = "Pressing  •  Laverie  •  Blanchisserie",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFD5E1FF),
-                    fontWeight = FontWeight.Medium
+                GestionProOfficialLogoCard(
+                    maxHeight = 186.dp,
+                    showGoldBorder = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("splash_official_logo")
                 )
             }
 

@@ -65,12 +65,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,12 +96,16 @@ import com.example.data.ActiveRoleSession
 import com.example.data.BillingUnit
 import com.example.data.ClaimRecord
 import com.example.data.CompanyConfig
+import com.example.data.DeliveryBooking
+import com.example.data.DeliveryBookingStatus
+import com.example.data.DeliverySlot
 import com.example.data.EmployeeRecord
 import com.example.data.EmployeeRole
 import com.example.data.PressingOrder
 import com.example.data.ServiceItem
 import com.example.data.StockItem
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.ManagerDeliverySchedulingPanel
 import com.example.ui.components.MapPreviewCanvas
 import com.example.ui.components.OrderStatusChip
 import com.example.ui.components.RoleBadgeChip
@@ -707,6 +714,13 @@ fun DeliveriesScreen(
     orders: List<PressingOrder>,
     employees: List<EmployeeRecord>,
     activeSession: ActiveRoleSession = ActiveRoleSession(),
+    deliverySlots: List<DeliverySlot> = emptyList(),
+    deliveryBookings: List<DeliveryBooking> = emptyList(),
+    onSaveDeliverySlot: (DeliverySlot) -> Unit = {},
+    onToggleDeliverySlotActive: (DeliverySlot, Boolean) -> Unit = { _, _ -> },
+    onDeleteDeliverySlot: (DeliverySlot) -> Unit = {},
+    onGenerateWeekSlots: (String, String, String, Int) -> Unit = { _, _, _, _ -> },
+    onUpdateBookingStatus: (DeliveryBooking, DeliveryBookingStatus) -> Unit = { _, _ -> },
     onAssignDelivery: (PressingOrder, String, String, Boolean) -> Unit,
     onOpenOrder: (String) -> Unit,
     onBack: () -> Unit
@@ -717,11 +731,12 @@ fun DeliveriesScreen(
     val canDispatch = activeSession.has(AccessPermission.MANAGE_DELIVERY_RUNS)
     val toDeliverCount = deliveryOrders.count { it.status != "DELIVERED" && it.status != "CANCELLED" }
     val deliveredCount = deliveryOrders.count { it.status == "DELIVERED" }
+    var selectedTab by remember { mutableIntStateOf(0) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Livraisons & Géolocalisation", fontWeight = FontWeight.Bold) },
+                title = { Text("Livraisons & Planification", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour", tint = Color.White)
@@ -731,13 +746,54 @@ fun DeliveriesScreen(
             )
         }
     ) { inner ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(inner),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(inner)
         ) {
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = RoyalBlue
+            ) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text("Tournées ($toDeliverCount)") },
+                    modifier = Modifier.testTag("deliveries_tab_runs")
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = {
+                        val openSlots = deliverySlots.count { it.isAvailableForBooking }
+                        Text("Créneaux ($openSlots)")
+                    },
+                    modifier = Modifier.testTag("deliveries_tab_slots")
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (selectedTab == 1) {
+                    item {
+                        ManagerDeliverySchedulingPanel(
+                            company = company,
+                            employees = employees,
+                            deliverySlots = deliverySlots,
+                            deliveryBookings = deliveryBookings,
+                            canManage = canDispatch,
+                            onSaveSlot = onSaveDeliverySlot,
+                            onToggleSlotActive = onToggleDeliverySlotActive,
+                            onDeleteSlot = onDeleteDeliverySlot,
+                            onGenerateWeekSlots = onGenerateWeekSlots,
+                            onUpdateBookingStatus = onUpdateBookingStatus
+                        )
+                    }
+                } else {
             item {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -848,8 +904,10 @@ fun DeliveriesScreen(
                     }
                 }
             }
+            }
         }
     }
+}
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
