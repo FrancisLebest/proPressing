@@ -86,6 +86,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.dialPhoneIntent
 import com.example.core.formatMoney
@@ -184,7 +185,7 @@ fun MoreHubScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        RoleBadgeChip(role = activeSession.role)
+                        RoleBadgeChip(role = activeSession.role, isSuperAdmin = activeSession.isSuperAdmin)
                         Text(
                             text = activeSession.scopeLabel(),
                             style = MaterialTheme.typography.bodySmall,
@@ -316,11 +317,11 @@ fun CatalogScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text("Grille tarifaire · ${company.companyName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MidnightNavy)
                             Text(activeSession.scopeLabel(), style = MaterialTheme.typography.labelSmall, color = RoyalBlue)
                         }
-                        RoleBadgeChip(role = activeSession.role)
+                        RoleBadgeChip(role = activeSession.role, isSuperAdmin = activeSession.isSuperAdmin)
                     }
                 }
             }
@@ -386,8 +387,11 @@ fun CatalogScreen(
                                     color = RoyalBlue
                                 )
                                 if (canManageCatalog) {
-                                    IconButton(onClick = { onDeleteService(srv.id) }, modifier = Modifier.size(32.dp)) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Supprimer", tint = CrimsonDanger, modifier = Modifier.size(18.dp))
+                                    IconButton(
+                                        onClick = { onDeleteService(srv.id) },
+                                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Supprimer", tint = CrimsonDanger, modifier = Modifier.size(20.dp))
                                     }
                                 }
                             }
@@ -536,11 +540,11 @@ fun StocksScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text("Consommables & Parc Machines", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MidnightNavy)
                             Text(activeSession.scopeLabel(), style = MaterialTheme.typography.labelSmall, color = RoyalBlue)
                         }
-                        RoleBadgeChip(role = activeSession.role)
+                        RoleBadgeChip(role = activeSession.role, isSuperAdmin = activeSession.isSuperAdmin)
                     }
                 }
             }
@@ -623,8 +627,11 @@ fun StocksScreen(
                                     color = if (alert) CrimsonDanger else EmeraldSuccess
                                 )
                                 if (canEditStocks) {
-                                    IconButton(onClick = { onDeleteStock(st.id) }, modifier = Modifier.size(32.dp)) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Supprimer", tint = CrimsonDanger, modifier = Modifier.size(18.dp))
+                                    IconButton(
+                                        onClick = { onDeleteStock(st.id) },
+                                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Supprimer", tint = CrimsonDanger, modifier = Modifier.size(20.dp))
                                     }
                                 }
                             }
@@ -707,7 +714,7 @@ fun StocksScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DeliveriesScreen(
     company: CompanyConfig,
@@ -759,7 +766,13 @@ fun DeliveriesScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Tournées ($toDeliverCount)") },
+                    text = {
+                        Text(
+                            "Tournées ($toDeliverCount)",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     modifier = Modifier.testTag("deliveries_tab_runs")
                 )
                 Tab(
@@ -767,7 +780,11 @@ fun DeliveriesScreen(
                     onClick = { selectedTab = 1 },
                     text = {
                         val openSlots = deliverySlots.count { it.isAvailableForBooking }
-                        Text("Créneaux ($openSlots)")
+                        Text(
+                            "Créneaux ($openSlots)",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     },
                     modifier = Modifier.testTag("deliveries_tab_slots")
                 )
@@ -806,11 +823,11 @@ fun DeliveriesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text("Tournées GPS ($toDeliverCount en cours · $deliveredCount livrées)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MidnightNavy)
                             Text(activeSession.scopeLabel(), style = MaterialTheme.typography.labelSmall, color = RoyalBlue)
                         }
-                        RoleBadgeChip(role = activeSession.role)
+                        RoleBadgeChip(role = activeSession.role, isSuperAdmin = activeSession.isSuperAdmin)
                     }
                 }
             }
@@ -864,16 +881,29 @@ fun DeliveriesScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${order.orderNumber} · ${order.clientName}", fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "${order.orderNumber} · ${order.clientName}",
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
                                 OrderStatusChip(order.orderStatusEnum(), order.isLate())
                             }
                             Text("Zone : ${order.deliveryZone.ifBlank { order.clientAddress }} · Livreur : ${order.deliveryDriver.ifBlank { "Non affecté" }}", style = MaterialTheme.typography.bodySmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 if (order.clientPhone.isNotBlank()) {
                                     OutlinedButton(
                                         onClick = { dialPhoneIntent(context, order.clientPhone) },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                     ) { Text("Appeler", style = MaterialTheme.typography.labelMedium) }
                                     OutlinedButton(
                                         onClick = {
@@ -883,7 +913,8 @@ fun DeliveriesScreen(
                                                 "Bonjour ${order.clientName}, votre livreur ${company.companyName} est en route pour votre commande ${order.orderNumber}."
                                             )
                                         },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                     ) { Text("WhatsApp", style = MaterialTheme.typography.labelMedium) }
                                 }
                                 if (canDispatch && order.status != "DELIVERED" && order.status != "CANCELLED") {
@@ -894,9 +925,9 @@ fun DeliveriesScreen(
                                             }
                                             onAssignDelivery(order, order.deliveryDriver.ifBlank { defaultDriver }, order.deliveryZone.ifBlank { company.commune }, true)
                                         },
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.heightIn(min = 48.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                                     ) { Text("Livrer", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold) }
                                 }
                             }
@@ -973,11 +1004,11 @@ fun StaffScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column {
+                        Column(modifier = Modifier.padding(end = 8.dp)) {
                             Text("Équipe & Affectations Agences", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MidnightNavy, softWrap = true)
                             Text(activeSession.scopeLabel(), style = MaterialTheme.typography.labelSmall, color = RoyalBlue, softWrap = true)
                         }
-                        RoleBadgeChip(role = activeSession.role)
+                        RoleBadgeChip(role = activeSession.role, isSuperAdmin = activeSession.isSuperAdmin)
                     }
                 }
             }
@@ -1079,19 +1110,29 @@ fun StaffScreen(
             title = { Text(if (editing == null) "Nouvel employé" else "Modifier employé", fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nom complet *") }, singleLine = true)
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Téléphone") }, singleLine = true)
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nom complet *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Téléphone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text("Rôle opérationnel :", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         EmployeeRole.entries.forEach { r ->
-                            FilterChip(selected = role == r, onClick = { role = r }, label = { Text(r.labelFr) })
+                            FilterChip(
+                                selected = role == r,
+                                onClick = { role = r },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                label = { Text(r.labelFr) }
+                            )
                         }
                     }
                     if (company.agencies.isNotEmpty()) {
                         Text("Entité / Agence d'affectation :", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             company.agencies.forEach { ag ->
-                                FilterChip(selected = agency == ag, onClick = { agency = ag }, label = { Text(ag) })
+                                FilterChip(
+                                    selected = agency == ag,
+                                    onClick = { agency = ag },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    label = { Text(ag) }
+                                )
                             }
                         }
                     }
@@ -1177,11 +1218,11 @@ fun ClaimsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text("Suivi Qualité & Retouches SAV", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MidnightNavy)
                             Text(activeSession.scopeLabel(), style = MaterialTheme.typography.labelSmall, color = RoyalBlue)
                         }
-                        RoleBadgeChip(role = activeSession.role)
+                        RoleBadgeChip(role = activeSession.role, isSuperAdmin = activeSession.isSuperAdmin)
                     }
                 }
             }
@@ -1214,8 +1255,8 @@ fun ClaimsScreen(
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(claim.subject, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(claim.subject, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Surface(shape = RoundedCornerShape(50), color = AmberContainer) {
                                         Text(
                                             severityFr,
@@ -1239,12 +1280,16 @@ fun ClaimsScreen(
                             Text("Client : ${claim.clientName} · Cmd : ${claim.orderNumber.ifBlank { "—" }}", style = MaterialTheme.typography.bodySmall, color = RoyalBlue)
                             Text(claim.description, style = MaterialTheme.typography.bodySmall)
                             if (!resolved) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { onUpdateClaim(claim.id, "IN_PROGRESS", claim.severity, "Prise en charge en atelier") }) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { onUpdateClaim(claim.id, "IN_PROGRESS", claim.severity, "Prise en charge en atelier") },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
                                         Text("En cours")
                                     }
                                     Button(
                                         onClick = { onUpdateClaim(claim.id, "RESOLVED", claim.severity, "Résolu et validé avec le client") },
+                                        modifier = Modifier.heightIn(min = 48.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess)
                                     ) { Text("Marquer résolue") }
                                 }

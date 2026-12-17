@@ -117,6 +117,7 @@ fun OrderDetailScreen(
     autoOpenPrintPreview: Boolean = false,
     onAutoPrintConsumed: () -> Unit = {},
     onUpdateStatus: (PressingOrder, OrderStatus, Boolean) -> Unit,
+    onCancelOrder: (PressingOrder, String) -> Unit = { o, _ -> onUpdateStatus(o, OrderStatus.CANCELLED, false) },
     onRecordPayment: (PressingOrder, Long, PaymentMethod) -> Unit,
     onAssignDelivery: (PressingOrder, String, String, Boolean) -> Unit,
     onCreateClaim: (ClaimRecord) -> Unit = {},
@@ -137,6 +138,7 @@ fun OrderDetailScreen(
     var showDeliveryDialog by remember { mutableStateOf(false) }
     var showReceiptDialog by remember { mutableStateOf(false) }
     var showClaimDialog by remember { mutableStateOf(false) }
+    var showCancelDialog by remember { mutableStateOf(false) }
     var previewPhotoGarment by remember { mutableStateOf<OrderGarmentItem?>(null) }
 
     LaunchedEffect(autoOpenPrintPreview) {
@@ -417,8 +419,10 @@ fun OrderDetailScreen(
                                 }
                                 if (activeSession.canTransitionOrderTo(OrderStatus.CANCELLED)) {
                                     TextButton(
-                                        onClick = { onUpdateStatus(order, OrderStatus.CANCELLED, false) },
-                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        onClick = { showCancelDialog = true },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("order_cancel_button"),
                                         colors = ButtonDefaults.textButtonColors(contentColor = CrimsonDanger)
                                     ) {
                                         Text("Annuler la commande")
@@ -781,5 +785,53 @@ fun OrderDetailScreen(
                 }
             )
         }
+    }
+
+    if (showCancelDialog) {
+        var cancelReason by remember { mutableStateOf("") }
+        val validReason = cancelReason.trim().length >= 4
+        AlertDialog(
+            onDismissRequest = { showCancelDialog = false },
+            title = { Text("Annuler ${order.orderNumber} ?", fontWeight = FontWeight.Bold, color = CrimsonDanger) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Cette action marquera la commande comme annulée, ajustera l'encours client et libérera le créneau de livraison réservé.",
+                        style = MaterialTheme.typography.bodySmall,
+                        softWrap = true
+                    )
+                    OutlinedTextField(
+                        value = cancelReason,
+                        onValueChange = { cancelReason = it },
+                        label = { Text("Motif obligatoire (min. 4 car.) *") },
+                        minLines = 2,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("order_cancel_reason_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (validReason) {
+                            onCancelOrder(order, cancelReason.trim())
+                            showCancelDialog = false
+                        }
+                    },
+                    enabled = validReason && !isBusy,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_order_cancel_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDanger)
+                ) { Text("Confirmer l'annulation") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showCancelDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Conserver") }
+            }
+        )
     }
 }

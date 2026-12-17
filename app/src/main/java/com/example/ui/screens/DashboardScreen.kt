@@ -25,21 +25,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddModerator
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.Discount
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalLaundryService
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.PriceChange
 import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Verified
@@ -73,18 +80,25 @@ import com.example.core.formatMoney
 import com.example.data.AccessPermission
 import com.example.data.AccountingEntry
 import com.example.data.ActiveRoleSession
+import com.example.data.AgentDelegation
+import com.example.data.ApprovalRequestRecord
+import com.example.data.ApprovalStatus
 import com.example.data.ClaimRecord
 import com.example.data.ClientRecord
 import com.example.data.CompanyConfig
 import com.example.data.EmployeeRecord
 import com.example.data.GarmentWorkshopStatus
+import com.example.data.ManagerAccessPolicy
 import com.example.data.OrderPriority
 import com.example.data.OrderStatus
 import com.example.data.PaymentMethod
+import com.example.data.PlatformSuperAdminConfig
 import com.example.data.PressingOrder
 import com.example.data.RoleAuditEvent
 import com.example.data.RoleDashboardAnalytics
+import com.example.data.RolePermissionMatrix
 import com.example.data.StockItem
+import com.example.data.SubscriptionPlan
 import com.example.data.WorkspaceRole
 import com.example.ui.components.GPAVibrantKpiTile
 import com.example.ui.components.ServiceDonutChart
@@ -94,6 +108,7 @@ import com.example.ui.theme.CrimsonContainer
 import com.example.ui.theme.CrimsonDanger
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.KpiCoralEnd
 import com.example.ui.theme.KpiCoralStart
 import com.example.ui.theme.KpiGoldEnd
@@ -169,8 +184,27 @@ fun DashboardScreen(
     onReturnToRework: (PressingOrder, GarmentWorkshopStatus, String) -> Unit,
     onRecordPayment: (PressingOrder, Long, PaymentMethod) -> Unit,
     onConfirmDeliveryWithProof: (PressingOrder, String, String) -> Unit,
-    onNavigateModule: (String) -> Unit
+    onNavigateModule: (String) -> Unit,
+    managerPolicies: List<ManagerAccessPolicy> = emptyList(),
+    approvalRequests: List<ApprovalRequestRecord> = emptyList(),
+    agentDelegations: List<AgentDelegation> = emptyList(),
+    rolePermissionsMap: Map<WorkspaceRole, Set<AccessPermission>> = emptyMap()
 ) {
+    if (roleSession.isSuperAdmin) {
+        SuperAdminGovernanceDashboard(
+            company = company,
+            roleSession = roleSession,
+            employees = employees,
+            auditLog = auditLog,
+            managerPolicies = managerPolicies,
+            approvalRequests = approvalRequests,
+            agentDelegations = agentDelegations,
+            rolePermissionsMap = rolePermissionsMap,
+            onNavigateModule = onNavigateModule
+        )
+        return
+    }
+
     when (roleSession.role) {
         WorkspaceRole.DIRECTEUR -> DirecteurGeneralDashboard(
             company = company,
@@ -235,6 +269,468 @@ fun DashboardScreen(
             onOpenOrder = onOpenOrder,
             onConfirmDeliveryWithProof = onConfirmDeliveryWithProof
         )
+    }
+}
+
+// ============================================================================
+// 0) TABLEAU DE BORD SUPER-ADMIN PLATEFORME (GOUVERNANCE, PRIVILÈGES & SÉCURITÉ)
+// Isolation absolue : aucun basculement de tableau de bord ni action comptoir/atelier.
+// ============================================================================
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SuperAdminGovernanceDashboard(
+    company: CompanyConfig,
+    roleSession: ActiveRoleSession,
+    employees: List<EmployeeRecord>,
+    auditLog: List<RoleAuditEvent>,
+    managerPolicies: List<ManagerAccessPolicy>,
+    approvalRequests: List<ApprovalRequestRecord>,
+    agentDelegations: List<AgentDelegation>,
+    rolePermissionsMap: Map<WorkspaceRole, Set<AccessPermission>>,
+    onNavigateModule: (String) -> Unit
+) {
+    val activePlan = remember(company.subscriptionPlan) {
+        SubscriptionPlan.fromRaw(company.subscriptionPlan)
+    }
+    val pendingApprovals = remember(approvalRequests) {
+        approvalRequests.filter { it.statusEnum() == ApprovalStatus.PENDING }
+    }
+    val activeDelegations = remember(agentDelegations) {
+        agentDelegations.filter { it.isEffectiveAt() }
+    }
+    val deniedAuditCount = remember(auditLog) { auditLog.count { !it.allowed } }
+    val hierarchyOrderedRoles = remember {
+        WorkspaceRole.entries.sortedByDescending { it.privilegeRank }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("dashboard_super_admin"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            DashboardRoleHeroHeader(
+                roleSession = roleSession,
+                title = "Super-Admin · ${company.companyName}",
+                subtitle = "Autorité suprême (${PlatformSuperAdminConfig.SUPER_ADMIN_EMAIL}) · Attribution des accès, droits, privilèges et gouvernance SaaS.",
+                accentGradientEnd = Color(0xFF0F2C6B),
+                trailingContent = {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onNavigateModule("roles_rbac") },
+                            colors = ButtonDefaults.buttonColors(containerColor = AfricaGold, contentColor = MidnightNavy),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("super_admin_open_rbac_button")
+                        ) {
+                            Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Droits & Privilèges", fontWeight = FontWeight.ExtraBold)
+                        }
+                        OutlinedButton(
+                            onClick = { onNavigateModule("staff") },
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("super_admin_open_staff_button")
+                        ) {
+                            Icon(Icons.Rounded.Badge, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Équipe & Accès", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { onNavigateModule("saas_admin") },
+                            border = BorderStroke(1.dp, AfricaGold),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AfricaGold),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("dashboard_open_saas_admin_button")
+                        ) {
+                            Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("SaaS & Agences", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            )
+        }
+
+        // Strict isolation guarantee card (Super-Admin cannot switch to user/counter dashboards)
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = PastelBlueTint,
+                border = BorderStroke(1.dp, PastelBlueBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("super_admin_isolation_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "Session Super-Admin isolée",
+                        tint = RoyalBlue,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Tableau de bord Super-Admin strictement isolé",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MidnightNavy
+                        )
+                        Text(
+                            text = "Aucun basculement vers les tableaux de bord utilisateurs (Caisse, Atelier, Livreur) n'est autorisé. Vous gérez exclusivement la hiérarchie des rôles, les privilèges, les délégations et le SaaS.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            softWrap = true
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4 Vibrant Governance Tiles (1 col on < 340dp, 2 on phone/tablet, 4 on desktop)
+        item {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val columns = when {
+                    maxWidth >= 1100.dp -> 4
+                    maxWidth < 340.dp -> 1
+                    else -> 2
+                }
+                val gap = 10.dp
+                val tileWidth = (maxWidth - gap * (columns - 1)) / columns
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    maxItemsInEachRow = columns,
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalArrangement = Arrangement.spacedBy(gap)
+                ) {
+                    GPAVibrantKpiTile(
+                        title = "Collaborateurs",
+                        value = "${employees.size}",
+                        icon = Icons.Rounded.Groups,
+                        startColor = KpiVioletStart,
+                        endColor = KpiVioletEnd,
+                        onClick = { onNavigateModule("staff") },
+                        modifier = Modifier.width(tileWidth).testTag("super_admin_kpi_staff")
+                    )
+                    GPAVibrantKpiTile(
+                        title = "Délégations actives",
+                        value = "${activeDelegations.size}",
+                        icon = Icons.Rounded.AddModerator,
+                        startColor = KpiGreenStart,
+                        endColor = KpiGreenEnd,
+                        onClick = { onNavigateModule("roles_rbac") },
+                        modifier = Modifier.width(tileWidth).testTag("super_admin_kpi_delegations")
+                    )
+                    GPAVibrantKpiTile(
+                        title = "Forfait SaaS",
+                        value = activePlan.labelFr,
+                        icon = Icons.Rounded.AdminPanelSettings,
+                        startColor = KpiGoldStart,
+                        endColor = KpiGoldEnd,
+                        onClick = { onNavigateModule("saas_admin") },
+                        modifier = Modifier.width(tileWidth).testTag("super_admin_kpi_saas")
+                    )
+                    GPAVibrantKpiTile(
+                        title = "Alertes sécurité",
+                        value = "$deniedAuditCount",
+                        icon = Icons.Rounded.Security,
+                        startColor = KpiCoralStart,
+                        endColor = KpiCoralEnd,
+                        onClick = { onNavigateModule("roles_rbac") },
+                        modifier = Modifier.width(tileWidth).testTag("super_admin_kpi_security")
+                    )
+                }
+            }
+        }
+
+        // Governance KPI Grid
+        item {
+            ResponsiveKpiGrid(
+                items = listOf(
+                    DashboardKpiSpec(
+                        title = "Politiques ABAC",
+                        value = "${managerPolicies.size}",
+                        trend = "Plafonds & agences",
+                        icon = Icons.Rounded.ManageAccounts,
+                        accent = RoyalBlue,
+                        pastelBg = PastelBlueTint,
+                        pastelBorder = PastelBlueBorder,
+                        onClick = { onNavigateModule("roles_rbac") }
+                    ),
+                    DashboardKpiSpec(
+                        title = "Validations en attente",
+                        value = "${pendingApprovals.size}",
+                        trend = "Opérations sensibles",
+                        icon = Icons.Rounded.Gavel,
+                        accent = if (pendingApprovals.isNotEmpty()) CrimsonDanger else EmeraldSuccess,
+                        pastelBg = PastelAmberTint,
+                        pastelBorder = PastelAmberBorder,
+                        onClick = { onNavigateModule("roles_rbac") }
+                    ),
+                    DashboardKpiSpec(
+                        title = "Agences configurées",
+                        value = "${company.agencies.size.coerceAtLeast(1)}",
+                        trend = "Statut : ${company.subscriptionStatus}",
+                        icon = Icons.Rounded.Business,
+                        accent = VioletAccent,
+                        pastelBg = PastelVioletTint,
+                        pastelBorder = PastelVioletBorder,
+                        onClick = { onNavigateModule("saas_admin") }
+                    ),
+                    DashboardKpiSpec(
+                        title = "Rapports & Alertes",
+                        value = "${auditLog.size}",
+                        trend = "Événements journalisés",
+                        icon = Icons.Rounded.Notifications,
+                        accent = EmeraldSuccess,
+                        pastelBg = PastelGreenTint,
+                        pastelBorder = PastelGreenBorder,
+                        onClick = { onNavigateModule("notifications") }
+                    )
+                )
+            )
+        }
+
+        // Role Hierarchy Pyramid & Privilege Allocation Card
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("super_admin_hierarchy_card"),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Shield, contentDescription = null, tint = RoyalBlue)
+                            Text(
+                                text = "Hiérarchie des rôles & droits attribués",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Surface(shape = RoundedCornerShape(50), color = SoftBlueContainer) {
+                            Text(
+                                text = "Rang max : 1000",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = RoyalBlue,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    // Level 1: Super-Admin Platform
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MidnightNavy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = AfricaGold, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "1. Super-Admin Plateforme (${PlatformSuperAdminConfig.SUPER_ADMIN_EMAIL})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    softWrap = true
+                                )
+                                Text(
+                                    text = "Sommet hiérarchique · Accorde tous les droits, délégations et privilèges aux rôles inférieurs",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFDCE6FF),
+                                    softWrap = true
+                                )
+                            }
+                            Surface(shape = RoundedCornerShape(8.dp), color = AfricaGold) {
+                                Text(
+                                    text = "Rang 1000",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MidnightNavy,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    hierarchyOrderedRoles.forEachIndexed { index, targetRole ->
+                        val grantedCount = (rolePermissionsMap[targetRole]
+                            ?: RolePermissionMatrix.defaultPermissionsFor(targetRole)).size
+                        val staffCount = employees.count {
+                            WorkspaceRole.fromRaw(it.role) == targetRole
+                        }
+                        Surface(
+                            onClick = { onNavigateModule("roles_rbac") },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "${index + 2}. ${targetRole.labelFr}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        softWrap = true
+                                    )
+                                    Text(
+                                        text = "$grantedCount / ${AccessPermission.entries.size} privilèges · $staffCount compte(s)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(shape = RoundedCornerShape(8.dp), color = SoftBlueContainer) {
+                                    Text(
+                                        text = "Rang ${targetRole.privilegeRank}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = RoyalBlue,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = { onNavigateModule("roles_rbac") },
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("super_admin_configure_matrix_button")
+                    ) {
+                        Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Configurer privilèges, plafonds & délégations", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Security Audit Feed & Active Delegations
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("super_admin_security_feed_card"),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Journal de sécurité & délégations récentes",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        TextButton(
+                            onClick = { onNavigateModule("roles_rbac") },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Tout voir", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (auditLog.isEmpty()) {
+                        Text(
+                            text = "Aucun événement d'audit récent. Les attributions de privilèges et blocages d'accès apparaîtront ici.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        auditLog.take(6).forEachIndexed { idx, ev ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(if (ev.allowed) EmeraldSuccess else CrimsonDanger)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = ev.action,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        softWrap = true
+                                    )
+                                    Text(
+                                        text = "${ev.actor} (${ev.roleLabel}) · ${ev.timestampLabel}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (ev.allowed) EmeraldContainer else CrimsonContainer
+                                ) {
+                                    Text(
+                                        text = if (ev.allowed) "OK" else "BLOQUÉ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (ev.allowed) Color(0xFF047857) else CrimsonDanger,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            if (idx < auditLog.take(6).lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -401,10 +897,14 @@ private fun DirecteurGeneralDashboard(
             )
         }
 
-        // Adaptive KPI grid: 2 columns on phones/tablets, 4 on wide workspaces.
+        // Adaptive KPI grid: 1 column on very narrow phones (<340dp), 2 on phones/tablets, 4 on wide workspaces.
         item {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val columns = if (maxWidth >= 1100.dp) 4 else 2
+                val columns = when {
+                    maxWidth >= 1100.dp -> 4
+                    maxWidth < 340.dp -> 1
+                    else -> 2
+                }
                 val gap = 10.dp
                 val tileWidth = (maxWidth - gap * (columns - 1)) / columns
                 FlowRow(

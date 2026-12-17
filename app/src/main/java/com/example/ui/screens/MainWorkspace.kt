@@ -4,6 +4,11 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +68,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -173,6 +179,7 @@ fun MainWorkspace(
     val employeesState by viewModel.employeesState.collectAsStateWithLifecycle()
     val claimsState by viewModel.claimsState.collectAsStateWithLifecycle()
     val activeRoleSession by viewModel.activeRoleSession.collectAsStateWithLifecycle()
+    val activeManagerPolicy by viewModel.activeManagerPolicy.collectAsStateWithLifecycle()
     val rolePermissionsMap by viewModel.rolePermissionsMap.collectAsStateWithLifecycle()
     val auditLog by viewModel.auditLog.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
@@ -245,9 +252,15 @@ fun MainWorkspace(
         }
     }
 
-    val lateOrders = remember(orders) { orders.filter { it.isLate() } }
-    val lowStocks = remember(stocks) { stocks.filter { it.isLowStock() || it.machineStatus != "OPERATIONAL" } }
-    val openClaims = remember(claims) { claims.filter { it.status != "RESOLVED" } }
+    val lateOrders = remember(orders, activeRoleSession) {
+        if (activeRoleSession.isSuperAdmin) emptyList() else orders.filter { it.isLate() }
+    }
+    val lowStocks = remember(stocks, activeRoleSession) {
+        if (activeRoleSession.isSuperAdmin) emptyList() else stocks.filter { it.isLowStock() || it.machineStatus != "OPERATIONAL" }
+    }
+    val openClaims = remember(claims, activeRoleSession) {
+        if (activeRoleSession.isSuperAdmin) emptyList() else claims.filter { it.status != "RESOLVED" }
+    }
     val pendingApprovals = remember(approvalRequests) { approvalRequests.count { it.statusEnum() == ApprovalStatus.PENDING } }
     val alertCount = lateOrders.size + lowStocks.size + openClaims.size + pendingOfflineOrders.size + pendingApprovals
 
@@ -291,18 +304,26 @@ fun MainWorkspace(
                 isBusy = isBusy,
                 garmentVisionState = garmentVisionState,
                 activeSession = activeRoleSession,
+                activeManagerPolicy = activeManagerPolicy,
                 deliverySlots = deliverySlots,
-                onBookSelectedSlot = { slot, ordNum, cName, cPhone, addr ->
-                    viewModel.bookClientDeliverySlot(slot, ordNum, "", cName, cPhone, addr)
+                onRequestExceptionalDiscount = { ordNum, discAmt, capPct, reason ->
+                    viewModel.submitApprovalRequest(
+                        operationType = com.example.data.SensitiveOperationType.EXCEPTIONAL_DISCOUNT,
+                        resourceRef = ordNum,
+                        amountFcfa = discAmt,
+                        ceilingFcfa = capPct,
+                        reason = reason
+                    )
                 },
                 onAnalyzeGarmentPhoto = { bmp -> viewModel.analyzeGarmentPhoto(bmp) },
                 onResetVision = { viewModel.resetGarmentVision() },
                 onQuickAddClient = { cli, cb -> viewModel.saveClient(cli, cb) },
-                onSubmitOrder = { orderNum, agency, cliId, cliName, cliPhone, cliAddr, prio, items, disc, expFee, delFee, tax, paid, method, delReq, delZone, emp, sig, obs, due ->
+                onSubmitOrder = { orderNum, agency, cliId, cliName, cliPhone, cliAddr, prio, items, disc, expFee, delFee, tax, paid, method, delReq, delZone, emp, sig, obs, due, chosenSlot ->
                     val targetAgency = activeRoleSession.isolatedAgency ?: agency
                     viewModel.createOrder(
                         orderNum, targetAgency, cliId, cliName, cliPhone, cliAddr, prio, items,
-                        disc, expFee, delFee, tax, paid, method, delReq, delZone, emp, sig, obs, due
+                        disc, expFee, delFee, tax, paid, method, delReq, delZone, emp, sig, obs, due,
+                        selectedDeliverySlot = chosenSlot
                     ) { createdId ->
                         selectedOrderId = createdId
                         autoOpenThermalPrintForOrderId = createdId
@@ -326,6 +347,7 @@ fun MainWorkspace(
                     autoOpenPrintPreview = autoOpenThermalPrintForOrderId == order.id,
                     onAutoPrintConsumed = { autoOpenThermalPrintForOrderId = null },
                     onUpdateStatus = { o, st, qc -> viewModel.updateOrderStatus(o, st, qualityChecked = qc) },
+                    onCancelOrder = { o, reason -> viewModel.cancelOrderWithReason(o, reason) },
                     onRecordPayment = { o, amt, m -> viewModel.recordOrderPayment(o, amt, m) },
                     onAssignDelivery = { o, drv, zone, done -> viewModel.assignDelivery(o, drv, zone, done) },
                     onCreateClaim = { claim -> viewModel.createClaim(claim) },
@@ -678,20 +700,30 @@ fun MainWorkspace(
 
     data class NavTab(val route: String, val label: String, val icon: ImageVector)
 
-    // Dynamic Role-Filtered Bottom Tabs
+    // Dynamic Role-Filtered Bottom Tabs (Super-Admin strictly isolated to governance routes)
     val tabs = remember(activeRoleSession) {
-        buildList {
-            add(NavTab("dashboard", "Accueil", Icons.Rounded.Dashboard))
-            if (activeRoleSession.canAccessRoute("orders")) add(NavTab("orders", "Commandes", Icons.Rounded.Checkroom))
-            if (activeRoleSession.role == WorkspaceRole.OPERATEUR || activeRoleSession.role == WorkspaceRole.CONTROLE_QUALITE) {
-                add(NavTab("workshop_tracker", "Atelier", Icons.Rounded.LocalLaundryService))
-            }
-            if (activeRoleSession.canAccessRoute("clients")) add(NavTab("clients", "Clients", Icons.Rounded.People))
-            if (activeRoleSession.canAccessRoute("finance")) add(NavTab("finance", "Finances", Icons.Rounded.AccountBalance))
-            else if (activeRoleSession.canAccessRoute("pos_cash")) add(NavTab("pos_cash", "Caisse", Icons.Rounded.PointOfSale))
-            else if (activeRoleSession.canAccessRoute("deliveries")) add(NavTab("deliveries", "Livraisons", Icons.Rounded.LocalShipping))
-            add(NavTab("more", "Modules", Icons.Rounded.GridView))
-        }.take(5)
+        if (activeRoleSession.isSuperAdmin) {
+            listOf(
+                NavTab("dashboard", "Accueil", Icons.Rounded.Dashboard),
+                NavTab("roles_rbac", "Privilèges", Icons.Rounded.Security),
+                NavTab("saas_admin", "SaaS", Icons.Rounded.AdminPanelSettings),
+                NavTab("staff", "Équipe", Icons.Rounded.Badge),
+                NavTab("more", "Modules", Icons.Rounded.GridView)
+            )
+        } else {
+            buildList {
+                add(NavTab("dashboard", "Accueil", Icons.Rounded.Dashboard))
+                if (activeRoleSession.canAccessRoute("orders")) add(NavTab("orders", "Commandes", Icons.Rounded.Checkroom))
+                if (activeRoleSession.role == WorkspaceRole.OPERATEUR || activeRoleSession.role == WorkspaceRole.CONTROLE_QUALITE) {
+                    add(NavTab("workshop_tracker", "Atelier", Icons.Rounded.LocalLaundryService))
+                }
+                if (activeRoleSession.canAccessRoute("clients")) add(NavTab("clients", "Clients", Icons.Rounded.People))
+                if (activeRoleSession.canAccessRoute("finance")) add(NavTab("finance", "Finances", Icons.Rounded.AccountBalance))
+                else if (activeRoleSession.canAccessRoute("pos_cash")) add(NavTab("pos_cash", "Caisse", Icons.Rounded.PointOfSale))
+                else if (activeRoleSession.canAccessRoute("deliveries")) add(NavTab("deliveries", "Livraisons", Icons.Rounded.LocalShipping))
+                add(NavTab("more", "Modules", Icons.Rounded.GridView))
+            }.take(5)
+        }
     }
 
     // Dynamic Role-Filtered Sidebar Drawer Items (faithful to mockup order)
@@ -792,7 +824,7 @@ fun MainWorkspace(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${activeRoleSession.role.shortTitleFr} · ${activeRoleSession.isolatedAgency ?: "Multi-agences"}",
+                                        text = "${activeRoleSession.roleShortTitleFr} · ${if (activeRoleSession.isSuperAdmin) "Gouvernance Plateforme" else activeRoleSession.isolatedAgency ?: "Multi-agences"}",
                                         color = AfricaGold,
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 2,
@@ -843,7 +875,7 @@ fun MainWorkspace(
 
                         Spacer(Modifier.height(10.dp))
 
-                        if (activeRoleSession.has(AccessPermission.VIEW_MULTI_AGENCY_SYSCOHADA)) {
+                        if (activeRoleSession.canAccessRoute("saas_admin")) {
                             Card(
                                 onClick = {
                                     currentRoute = "saas_admin"
@@ -972,15 +1004,15 @@ fun MainWorkspace(
                                 color = SoftBlueContainer,
                                 modifier = Modifier
                                     .padding(end = 8.dp)
-                                    .heightIn(min = 38.dp)
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("topbar_role_badge")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(
                                         start = 6.dp,
                                         end = if (isCompactPhone) 8.dp else 10.dp,
-                                        top = 5.dp,
-                                        bottom = 5.dp
+                                        top = 6.dp,
+                                        bottom = 6.dp
                                     ),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -989,30 +1021,30 @@ fun MainWorkspace(
                                         modifier = Modifier
                                             .size(26.dp)
                                             .clip(CircleShape)
-                                            .background(RoyalBlue),
+                                            .background(if (activeRoleSession.isSuperAdmin) MidnightNavy else RoyalBlue),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = userProfile.initials,
-                                            color = Color.White,
+                                            color = if (activeRoleSession.isSuperAdmin) AfricaGold else Color.White,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                     if (!isCompactPhone) {
                                         Text(
-                                            text = activeRoleSession.role.shortTitleFr,
+                                            text = activeRoleSession.roleShortTitleFr,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MidnightNavy,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 96.dp)
+                                            modifier = Modifier.widthIn(max = 104.dp)
                                         )
                                     }
                                     Icon(
                                         Icons.Rounded.Lock,
-                                        contentDescription = "Rôle verrouillé (${activeRoleSession.role.shortTitleFr})",
+                                        contentDescription = "Rôle verrouillé (${activeRoleSession.roleShortTitleFr})",
                                         tint = RoyalBlue,
                                         modifier = Modifier.size(14.dp)
                                     )
@@ -1028,8 +1060,9 @@ fun MainWorkspace(
                     )
                 },
                 floatingActionButton = {
-                    // On wide screens (where bottom bar is hidden), keep standard FAB for New Order
+                    // On wide screens (where bottom bar is hidden), keep standard FAB for New Order (blocked for Super-Admin)
                     if (isWideScreen &&
+                        !activeRoleSession.isSuperAdmin &&
                         (currentRoute == "dashboard" || currentRoute == "orders") &&
                         activeRoleSession.has(AccessPermission.CREATE_ORDER)
                     ) {
@@ -1045,7 +1078,7 @@ fun MainWorkspace(
                 },
                 bottomBar = {
                     if (!isWideScreen) {
-                        val canCreateOrder = activeRoleSession.has(AccessPermission.CREATE_ORDER)
+                        val canCreateOrder = !activeRoleSession.isSuperAdmin && activeRoleSession.has(AccessPermission.CREATE_ORDER)
                         if (canCreateOrder && tabs.size >= 4) {
                             val leftTwo = listOf(
                                 GpaBottomNavEntry("dashboard", "Accueil", Icons.Rounded.Dashboard),
@@ -1134,6 +1167,54 @@ fun MainWorkspace(
                             )
                         }
 
+                        // SaaS Subscription Suspension Banner
+                        if (company.subscriptionStatus.equals("SUSPENDED", ignoreCase = true)) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("subscription_suspended_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Warning,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Abonnement SaaS suspendu",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                        Text(
+                                            text = "Les nouvelles opérations sont suspendues. Renouvelez votre abonnement pour débloquer l'atelier et la caisse.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            softWrap = true
+                                        )
+                                    }
+                                    if (activeRoleSession.canAccessRoute("saas_admin")) {
+                                        TextButton(
+                                            onClick = { currentRoute = "saas_admin" },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("renew_suspended_sub_btn")
+                                        ) {
+                                            Text("Renouveler", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // Room Offline Cache & Auto-Sync Banner (shown whenever offline or pending orders await sync)
                         if (!isOnline || pendingOfflineOrders.isNotEmpty() || isSyncingOffline) {
                             Surface(
@@ -1142,52 +1223,112 @@ fun MainWorkspace(
                                     .fillMaxWidth()
                                     .testTag("offline_sync_banner")
                             ) {
-                                Row(
+                                BoxWithConstraints(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        .padding(horizontal = 14.dp, vertical = 8.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = when {
-                                            isSyncingOffline -> Icons.Rounded.CloudSync
-                                            !isOnline -> Icons.Rounded.CloudOff
-                                            else -> Icons.Rounded.CloudDone
-                                        },
-                                        contentDescription = null,
-                                        tint = if (!isOnline) Color(0xFFB45309) else RoyalBlue,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = when {
-                                                isSyncingOffline -> "Synchronisation Room → Cloud en cours..."
-                                                !isOnline -> "Mode hors-ligne actif (Cache local Room)"
-                                                else -> "${pendingOfflineOrders.size} commande(s) hors-ligne prête(s) à synchroniser"
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MidnightNavy
-                                        )
-                                        Text(
-                                            text = if (!isOnline) {
-                                                "${pendingOfflineOrders.size} commande(s) en attente · Enregistrement continu activé"
-                                            } else {
-                                                "Synchronisation automatique dès connexion stable."
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MidnightNavy.copy(alpha = 0.8f)
-                                        )
-                                    }
-                                    if (isOnline && pendingOfflineOrders.isNotEmpty() && !isSyncingOffline) {
-                                        TextButton(
-                                            onClick = { viewModel.syncPendingOfflineOrders() },
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .testTag("sync_offline_now_btn")
+                                    val stackBanner = maxWidth < 360.dp
+                                    if (stackBanner) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Text("Synchroniser", fontWeight = FontWeight.Bold, color = RoyalBlue)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = when {
+                                                        isSyncingOffline -> Icons.Rounded.CloudSync
+                                                        !isOnline -> Icons.Rounded.CloudOff
+                                                        else -> Icons.Rounded.CloudDone
+                                                    },
+                                                    contentDescription = null,
+                                                    tint = if (!isOnline) Color(0xFFB45309) else RoyalBlue,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = when {
+                                                            isSyncingOffline -> "Synchronisation Room → Cloud en cours..."
+                                                            !isOnline -> "Mode hors-ligne actif (Cache local Room)"
+                                                            else -> "${pendingOfflineOrders.size} commande(s) hors-ligne prête(s) à synchroniser"
+                                                        },
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MidnightNavy
+                                                    )
+                                                    Text(
+                                                        text = if (!isOnline) {
+                                                            "${pendingOfflineOrders.size} commande(s) en attente · Enregistrement continu activé"
+                                                        } else {
+                                                            "Synchronisation automatique dès connexion stable."
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MidnightNavy.copy(alpha = 0.8f)
+                                                    )
+                                                }
+                                            }
+                                            if (isOnline && pendingOfflineOrders.isNotEmpty() && !isSyncingOffline) {
+                                                TextButton(
+                                                    onClick = { viewModel.syncPendingOfflineOrders() },
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .align(Alignment.End)
+                                                        .testTag("sync_offline_now_btn")
+                                                ) {
+                                                    Text("Synchroniser", fontWeight = FontWeight.Bold, color = RoyalBlue)
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = when {
+                                                    isSyncingOffline -> Icons.Rounded.CloudSync
+                                                    !isOnline -> Icons.Rounded.CloudOff
+                                                    else -> Icons.Rounded.CloudDone
+                                                },
+                                                contentDescription = null,
+                                                tint = if (!isOnline) Color(0xFFB45309) else RoyalBlue,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = when {
+                                                        isSyncingOffline -> "Synchronisation Room → Cloud en cours..."
+                                                        !isOnline -> "Mode hors-ligne actif (Cache local Room)"
+                                                        else -> "${pendingOfflineOrders.size} commande(s) hors-ligne prête(s) à synchroniser"
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MidnightNavy
+                                                )
+                                                Text(
+                                                    text = if (!isOnline) {
+                                                        "${pendingOfflineOrders.size} commande(s) en attente · Enregistrement continu activé"
+                                                    } else {
+                                                        "Synchronisation automatique dès connexion stable."
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MidnightNavy.copy(alpha = 0.8f)
+                                                )
+                                            }
+                                            if (isOnline && pendingOfflineOrders.isNotEmpty() && !isSyncingOffline) {
+                                                TextButton(
+                                                    onClick = { viewModel.syncPendingOfflineOrders() },
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("sync_offline_now_btn")
+                                                ) {
+                                                    Text("Synchroniser", fontWeight = FontWeight.Bold, color = RoyalBlue)
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1195,86 +1336,102 @@ fun MainWorkspace(
                         }
 
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            if (!activeRoleSession.canAccessRoute(currentRoute)) {
-                                AccessDeniedScreen(
-                                    session = activeRoleSession,
-                                    attemptedRoute = currentRoute,
-                                    requiredPermission = RolePermissionMatrix.requiredPermissionForRoute(currentRoute),
-                                    onLogAccessDenied = { route, perm -> viewModel.logUnauthorizedNavigation(route, perm) },
-                                    onBackToDashboard = { currentRoute = "dashboard" }
-                                )
-                            } else {
-                            when (currentRoute) {
-                                "dashboard" -> DashboardScreen(
-                                    company = company,
-                                    roleSession = activeRoleSession,
-                                    orders = orders,
-                                    allTenantOrders = rawOrders,
-                                    clients = clients,
-                                    transactions = transactions,
-                                    stocks = stocks,
-                                    employees = employees,
-                                    claims = claims,
-                                    auditLog = auditLog,
-                                    onSelectAgencyFilter = { agency -> viewModel.selectIsolatedAgency(agency) },
-                                    onNewOrder = { currentRoute = "new_order" },
-                                    onOpenOrder = { id -> selectedOrderId = id; currentRoute = "order_detail" },
-                                    onQuickAdvanceStatus = { o, next ->
-                                        viewModel.updateOrderStatus(o, next, qualityChecked = next == com.example.data.OrderStatus.READY || o.qualityChecked)
-                                    },
-                                    onReturnToRework = { o, stage, reason ->
-                                        viewModel.returnOrderToRework(o, stage, reason)
-                                    },
-                                    onRecordPayment = { o, amt, method ->
-                                        viewModel.recordOrderPayment(o, amt, method)
-                                    },
-                                    onConfirmDeliveryWithProof = { o, recipient, note ->
-                                        viewModel.confirmDeliveryWithProof(o, recipient, note)
-                                    },
-                                    onNavigateModule = { route -> currentRoute = route }
-                                )
-                                "orders" -> OrdersScreen(
-                                    company = company,
-                                    orders = orders,
-                                    activeSession = activeRoleSession,
-                                    onNewOrder = {
-                                        if (activeRoleSession.has(AccessPermission.CREATE_ORDER)) currentRoute = "new_order"
-                                    },
-                                    onOpenOrder = { id -> selectedOrderId = id; currentRoute = "order_detail" },
-                                    onQuickAdvanceStatus = { o, next -> viewModel.updateOrderStatus(o, next) }
-                                )
-                                "clients" -> ClientsScreen(
-                                    company = company,
-                                    clients = clients,
-                                    orders = orders,
-                                    activeSession = activeRoleSession,
-                                    onOpenOrder = { id -> selectedOrderId = id; currentRoute = "order_detail" },
-                                    onSaveClient = {
-                                        if (activeRoleSession.has(AccessPermission.MANAGE_CLIENTS)) viewModel.saveClient(it)
-                                    },
-                                    onDeleteClient = {
-                                        if (activeRoleSession.has(AccessPermission.CANCEL_DELETE_ORDER)) viewModel.deleteClient(it)
+                            AnimatedContent(
+                                targetState = currentRoute,
+                                transitionSpec = {
+                                    fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                                },
+                                label = "workspace_tab_transition"
+                            ) { route ->
+                                if (!activeRoleSession.canAccessRoute(route)) {
+                                    AccessDeniedScreen(
+                                        session = activeRoleSession,
+                                        attemptedRoute = route,
+                                        requiredPermission = RolePermissionMatrix.requiredPermissionForRoute(route),
+                                        onLogAccessDenied = { r, perm -> viewModel.logUnauthorizedNavigation(r, perm) },
+                                        onBackToDashboard = { currentRoute = "dashboard" }
+                                    )
+                                } else {
+                                    when (route) {
+                                        "dashboard" -> DashboardScreen(
+                                            company = company,
+                                            roleSession = activeRoleSession,
+                                            orders = orders,
+                                            allTenantOrders = rawOrders,
+                                            clients = clients,
+                                            transactions = transactions,
+                                            stocks = stocks,
+                                            employees = employees,
+                                            claims = claims,
+                                            auditLog = auditLog,
+                                            onSelectAgencyFilter = { agency -> viewModel.selectIsolatedAgency(agency) },
+                                            onNewOrder = {
+                                                if (!activeRoleSession.isSuperAdmin && activeRoleSession.has(AccessPermission.CREATE_ORDER)) {
+                                                    currentRoute = "new_order"
+                                                }
+                                            },
+                                            onOpenOrder = { id -> selectedOrderId = id; currentRoute = "order_detail" },
+                                            onQuickAdvanceStatus = { o, next ->
+                                                viewModel.updateOrderStatus(o, next, qualityChecked = next == com.example.data.OrderStatus.READY || o.qualityChecked)
+                                            },
+                                            onReturnToRework = { o, stage, reason ->
+                                                viewModel.returnOrderToRework(o, stage, reason)
+                                            },
+                                            onRecordPayment = { o, amt, method ->
+                                                viewModel.recordOrderPayment(o, amt, method)
+                                            },
+                                            onConfirmDeliveryWithProof = { o, recipient, note ->
+                                                viewModel.confirmDeliveryWithProof(o, recipient, note)
+                                            },
+                                            onNavigateModule = { target -> currentRoute = target },
+                                            managerPolicies = managerPolicies,
+                                            approvalRequests = approvalRequests,
+                                            agentDelegations = agentDelegations,
+                                            rolePermissionsMap = rolePermissionsMap
+                                        )
+                                        "orders" -> OrdersScreen(
+                                            company = company,
+                                            orders = orders,
+                                            activeSession = activeRoleSession,
+                                            onNewOrder = {
+                                                if (activeRoleSession.has(AccessPermission.CREATE_ORDER)) currentRoute = "new_order"
+                                            },
+                                            onOpenOrder = { id -> selectedOrderId = id; currentRoute = "order_detail" },
+                                            onQuickAdvanceStatus = { o, next -> viewModel.updateOrderStatus(o, next) }
+                                        )
+                                        "clients" -> ClientsScreen(
+                                            company = company,
+                                            clients = clients,
+                                            orders = orders,
+                                            activeSession = activeRoleSession,
+                                            onOpenOrder = { id -> selectedOrderId = id; currentRoute = "order_detail" },
+                                            onSaveClient = {
+                                                if (activeRoleSession.has(AccessPermission.MANAGE_CLIENTS)) viewModel.saveClient(it)
+                                            },
+                                            onDeleteClient = {
+                                                if (activeRoleSession.has(AccessPermission.CANCEL_DELETE_ORDER)) viewModel.deleteClient(it)
+                                            }
+                                        )
+                                        "finance" -> FinanceScreen(
+                                            company = company,
+                                            orders = orders,
+                                            transactions = transactions,
+                                            activeSession = activeRoleSession,
+                                            onAddEntry = { entry -> viewModel.addAccountingEntry(entry) },
+                                            onOpenOrder = { id -> selectedOrderId = id; currentRoute = "order_detail" }
+                                        )
+                                        "more" -> MoreHubScreen(
+                                            activeSession = activeRoleSession,
+                                            onOpenModule = { target -> currentRoute = target }
+                                        )
                                     }
-                                )
-                                "finance" -> FinanceScreen(
-                                    company = company,
-                                    orders = orders,
-                                    transactions = transactions,
-                                    activeSession = activeRoleSession,
-                                    onAddEntry = { entry -> viewModel.addAccountingEntry(entry) },
-                                    onOpenOrder = { id -> selectedOrderId = id; currentRoute = "order_detail" }
-                                )
-                                "more" -> MoreHubScreen(
-                                    activeSession = activeRoleSession,
-                                    onOpenModule = { route -> currentRoute = route }
-                                )
+                                }
                             }
                         }
-                    }
-                    }
                 }
             }
         }
+    }
     }
 
     // Scoped Global Search Dialog (strictly respects TenantDataScoper)
@@ -1298,7 +1455,7 @@ fun MainWorkspace(
         }
         AlertDialog(
             onDismissRequest = { showGlobalSearch = false },
-            title = { Text("Recherche isolée (${activeRoleSession.role.shortTitleFr})", fontWeight = FontWeight.Bold) },
+            title = { Text("Recherche isolée (${activeRoleSession.roleShortTitleFr})", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),

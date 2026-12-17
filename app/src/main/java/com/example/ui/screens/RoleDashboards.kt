@@ -219,7 +219,7 @@ internal fun DashboardRoleHeroHeader(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    RoleBadgeChip(role = roleSession.role)
+                    RoleBadgeChip(role = roleSession.role, isSuperAdmin = roleSession.isSuperAdmin)
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = Color.White.copy(alpha = 0.14f)
@@ -663,7 +663,8 @@ internal fun CashierCounterDashboard(
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         softWrap = true,
-                                        maxLines = 2
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -1105,7 +1106,7 @@ internal fun WorkshopOperatorDashboard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text("${order.orderNumber} · ${order.itemCount} pièce(s)", fontWeight = FontWeight.Bold)
                                 Text(
                                     text = "Client : ${order.clientName} · Promis ${formatShortDate(order.dueDateMillis)}",
@@ -1658,7 +1659,7 @@ internal fun DeliveryDriverDashboard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Surface(shape = RoundedCornerShape(8.dp), color = SoftBlueContainer) {
                                     Text(
                                         text = "Quartier : $zoneLabel",
@@ -1686,11 +1687,17 @@ internal fun DeliveryDriverDashboard(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("COD à encaisser à la livraison", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = CrimsonDanger)
+                                    Text(
+                                        "COD à encaisser à la livraison",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CrimsonDanger,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
                                     Text(
                                         text = formatMoney(order.remainingAmount, currency),
                                         style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFamily),

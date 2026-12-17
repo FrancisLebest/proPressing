@@ -1573,8 +1573,8 @@ private fun AccountAndPreferencesSection(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            RoleBadgeChip(role = activeSession.role)
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            RoleBadgeChip(role = activeSession.role, isSuperAdmin = activeSession.isSuperAdmin)
                             Text(activeSession.scopeLabel(), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MidnightNavy)
                         }
                         if (activeSession.has(AccessPermission.EDIT_PRIVILEGE_MATRIX) || activeSession.has(AccessPermission.VIEW_SECURITY_AUDIT_LOG)) {

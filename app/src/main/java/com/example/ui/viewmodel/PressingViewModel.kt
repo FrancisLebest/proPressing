@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.util.Calendar
 import com.example.core.CashCloseSummary
 import com.example.core.NetworkConnectivityObserver
 import com.example.core.PressingNotificationManager
@@ -320,11 +321,37 @@ class PressingViewModel(
     val geniusPayRuntimeConfig: GeniusPayRuntimeConfig
         get() = geniusPayRepository.currentConfig()
 
-    private val _rolePermissionsMap = MutableStateFlow(
-        WorkspaceRole.entries.associateWith { RolePermissionMatrix.defaultPermissionsFor(it) }
-    )
+    private val _rolePermissionsMap = MutableStateFlow(loadPersistedRoleMatrix())
     val rolePermissionsMap: StateFlow<Map<WorkspaceRole, Set<AccessPermission>>> =
         _rolePermissionsMap.asStateFlow()
+
+    private fun loadPersistedRoleMatrix(): Map<WorkspaceRole, Set<AccessPermission>> {
+        val defaults = WorkspaceRole.entries.associateWith { RolePermissionMatrix.defaultPermissionsFor(it) }
+        val prefs = appContext?.getSharedPreferences("pressing_rbac_matrix_${currentUserId.take(40)}", Context.MODE_PRIVATE)
+            ?: return defaults
+        return WorkspaceRole.entries.associateWith { role ->
+            val raw = prefs.getString("role_${role.name}", null)
+            if (raw == null) {
+                defaults[role].orEmpty()
+            } else if (raw.isBlank()) {
+                emptySet()
+            } else {
+                raw.split(",")
+                    .mapNotNull { token -> AccessPermission.entries.firstOrNull { it.name == token.trim() } }
+                    .toSet()
+            }
+        }
+    }
+
+    private fun persistRoleMatrix(matrix: Map<WorkspaceRole, Set<AccessPermission>>) {
+        val prefs = appContext?.getSharedPreferences("pressing_rbac_matrix_${currentUserId.take(40)}", Context.MODE_PRIVATE)
+            ?: return
+        val editor = prefs.edit()
+        matrix.forEach { (role, perms) ->
+            editor.putString("role_${role.name}", perms.joinToString(",") { it.name })
+        }
+        editor.apply()
+    }
 
     private val _activeRoleSession = MutableStateFlow(
         ActiveRoleSession(
@@ -335,6 +362,19 @@ class PressingViewModel(
         )
     )
     val activeRoleSession: StateFlow<ActiveRoleSession> = _activeRoleSession.asStateFlow()
+
+    val activeManagerPolicy: StateFlow<ManagerAccessPolicy?> = combine(
+        activeRoleSession,
+        managerPoliciesState,
+        employeesState
+    ) { session, policies, empUi ->
+        val staff = (empUi as? UiState.Success)?.data.orEmpty()
+        AuthorizationEngine.resolvePolicyForSession(session, policies, staff)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+        initialValue = null
+    )
 
     private val _localAuditLog = MutableStateFlow(
         listOf(
@@ -393,15 +433,23 @@ class PressingViewModel(
                     userDisplayName = safeUserDisplayName,
                     company = company,
                     employees = staff,
-                    rolePermissionsMap = _rolePermissionsMap.value
+                    rolePermissionsMap = _rolePermissionsMap.value,
+                    managerPolicies = managerPoliciesState.value,
+                    agentDelegations = agentDelegationsState.value
                 )
                 applyResolvedSession(resolved)
             }
         }
 
-        // 2. Continuous real-time synchronization of company, staff roster, and role matrix
+        // 2. Continuous real-time synchronization of company, staff roster, role matrix, manager policies & delegations
         viewModelScope.launch {
-            combine(companyState, employeesState, _rolePermissionsMap) { compUi, empUi, permsMap ->
+            combine(
+                companyState,
+                employeesState,
+                _rolePermissionsMap,
+                managerPoliciesState,
+                agentDelegationsState
+            ) { compUi, empUi, permsMap, policies, delegations ->
                 val company = (compUi as? UiState.Success)?.data
                 val staff = (empUi as? UiState.Success)?.data.orEmpty()
                 RoleSessionResolver.resolveForUser(
@@ -410,7 +458,9 @@ class PressingViewModel(
                     userDisplayName = safeUserDisplayName,
                     company = company,
                     employees = staff,
-                    rolePermissionsMap = permsMap
+                    rolePermissionsMap = permsMap,
+                    managerPolicies = policies,
+                    agentDelegations = delegations
                 )
             }.collect { resolved ->
                 applyResolvedSession(resolved)
@@ -573,13 +623,62 @@ class PressingViewModel(
         return false
     }
 
+    /** Operational counter/workshop/POS guard: enforces Super-Admin isolation, subscription status, and ABAC context. */
+    private fun requireOperationalPermission(
+        permission: AccessPermission,
+        actionLabel: String,
+        targetAgency: String? = null
+    ): Boolean {
+        val session = _activeRoleSession.value
+        val company = (companyState.value as? UiState.Success)?.data
+        val subStatus = company?.subscriptionStatus ?: "ACTIVE"
+        when (val subDecision = AuthorizationEngine.checkSubscriptionWriteAllowed(subStatus, session.isSuperAdmin)) {
+            is AuthorizationDecision.Denied -> {
+                recordAudit("Abonnement suspendu — action bloquée ($actionLabel)", allowed = false, persistToFirestore = true)
+                _feedbackMessage.value = subDecision.reasonFr
+                return false
+            }
+            else -> Unit
+        }
+        if (session.isSuperAdmin) {
+            recordAudit("Isolation Super-Admin : action métier utilisateur bloquée ($actionLabel)", allowed = false, persistToFirestore = true)
+            _feedbackMessage.value = "Isolation Super-Admin : votre rôle gouverne les droits et la plateforme, sans accès opérationnel comptoir."
+            return false
+        }
+        val policy = activeManagerPolicy.value
+        val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        when (val decision = AuthorizationEngine.evaluateContextualAccess(
+            session = session,
+            permission = permission,
+            targetAgency = targetAgency ?: session.isolatedAgency,
+            subscriptionStatus = subStatus,
+            policy = policy,
+            currentHour24 = currentHour
+        )) {
+            is AuthorizationDecision.Denied -> {
+                recordAudit("Refus ABAC ($actionLabel) : ${decision.reasonFr}", allowed = false, persistToFirestore = true)
+                _feedbackMessage.value = decision.reasonFr
+                return false
+            }
+            is AuthorizationDecision.RequiresApproval -> {
+                _feedbackMessage.value = decision.reasonFr
+                return false
+            }
+            AuthorizationDecision.Allowed -> return true
+        }
+    }
+
     // Role session is strictly bound to the authenticated Firestore user profile — no client-side role switching.
 
     fun selectIsolatedAgency(agency: String?) {
         val current = _activeRoleSession.value
-        if (current.role != WorkspaceRole.DIRECTEUR) {
+        if (current.isSuperAdmin || current.role != WorkspaceRole.DIRECTEUR) {
             recordAudit("Tentative changement périmètre agence refusée", allowed = false, persistToFirestore = true)
-            _feedbackMessage.value = "Ce rôle reste strictement isolé sur son agence d'affectation."
+            _feedbackMessage.value = if (current.isSuperAdmin) {
+                "Le tableau de bord Super-Admin reste verrouillé sur la gouvernance plateforme."
+            } else {
+                "Ce rôle reste strictement isolé sur son agence d'affectation."
+            }
             return
         }
         _activeRoleSession.update { it.copy(isolatedAgency = agency?.takeIf { a -> a.isNotBlank() }) }
@@ -592,39 +691,60 @@ class PressingViewModel(
     }
 
     fun toggleRolePermission(role: WorkspaceRole, permission: AccessPermission) {
-        if (!_activeRoleSession.value.has(AccessPermission.EDIT_PRIVILEGE_MATRIX)) {
-            recordAudit("Modification matrice privilèges refusée (${role.shortTitleFr})", allowed = false, persistToFirestore = true)
-            _feedbackMessage.value = "Seul le Directeur Général peut modifier la matrice des privilèges."
-            return
-        }
-        if (role == WorkspaceRole.DIRECTEUR &&
-            (permission == AccessPermission.EDIT_PRIVILEGE_MATRIX || permission == AccessPermission.MANAGE_USERS_AND_ROLES)
-        ) {
-            _feedbackMessage.value = "Ce privilège critique d'administration reste verrouillé pour le Directeur."
-            return
+        val actor = _activeRoleSession.value
+        when (val decision = AuthorizationEngine.canGrantOrModifyPrivileges(actor, role, permission)) {
+            is AuthorizationDecision.Denied -> {
+                recordAudit("Modification matrice privilèges refusée (${role.shortTitleFr})", allowed = false, persistToFirestore = true)
+                _feedbackMessage.value = decision.reasonFr
+                return
+            }
+            is AuthorizationDecision.RequiresApproval -> {
+                _feedbackMessage.value = decision.reasonFr
+                return
+            }
+            AuthorizationDecision.Allowed -> Unit
         }
         var grantedNow = false
         _rolePermissionsMap.update { currentMap ->
             val currentSet = currentMap[role] ?: RolePermissionMatrix.defaultPermissionsFor(role)
             grantedNow = permission !in currentSet
             val nextSet = if (grantedNow) currentSet + permission else currentSet - permission
-            currentMap + (role to nextSet)
+            val updatedMap = currentMap + (role to nextSet)
+            persistRoleMatrix(updatedMap)
+            updatedMap
         }
-        if (_activeRoleSession.value.role == role) {
+        if (!actor.isSuperAdmin && actor.role == role) {
             val updated = _rolePermissionsMap.value[role].orEmpty()
             _activeRoleSession.update { it.copy(permissions = updated) }
         }
         recordAudit(
-            "${if (grantedNow) "Accordé" else "Révoqué"} : ${permission.labelFr} (${role.shortTitleFr})",
-            allowed = true
+            "${if (grantedNow) "Accordé" else "Révoqué"} par ${actor.roleShortTitleFr} : ${permission.labelFr} (${role.shortTitleFr})",
+            allowed = true,
+            persistToFirestore = actor.isSuperAdmin
         )
     }
 
     fun resetRolePermissions(role: WorkspaceRole) {
-        if (_activeRoleSession.value.role != WorkspaceRole.DIRECTEUR) return
+        val actor = _activeRoleSession.value
+        when (val decision = AuthorizationEngine.canGrantOrModifyPrivileges(actor, role, null)) {
+            is AuthorizationDecision.Denied -> {
+                recordAudit("Réinitialisation privilèges refusée (${role.shortTitleFr})", allowed = false, persistToFirestore = true)
+                _feedbackMessage.value = decision.reasonFr
+                return
+            }
+            is AuthorizationDecision.RequiresApproval -> {
+                _feedbackMessage.value = decision.reasonFr
+                return
+            }
+            AuthorizationDecision.Allowed -> Unit
+        }
         val defaults = RolePermissionMatrix.defaultPermissionsFor(role)
-        _rolePermissionsMap.update { it + (role to defaults) }
-        if (_activeRoleSession.value.role == role) {
+        _rolePermissionsMap.update {
+            val updated = it + (role to defaults)
+            persistRoleMatrix(updated)
+            updated
+        }
+        if (!actor.isSuperAdmin && actor.role == role) {
             _activeRoleSession.update { it.copy(permissions = defaults) }
         }
         recordAudit("Réinitialisation des privilèges (${role.shortTitleFr})", allowed = true)
@@ -651,7 +771,7 @@ class PressingViewModel(
     fun saveCompanyConfig(config: CompanyConfig, silent: Boolean = false, onDone: () -> Unit = {}) {
         if (_isBusy.value) return
         val session = _activeRoleSession.value
-        val allowed = session.canEditAgencySettingsAndTariffs || session.canManageLocalPrinter || !config.setupCompleted
+        val allowed = session.isSuperAdmin || session.canEditAgencySettingsAndTariffs || session.canManageLocalPrinter || !config.setupCompleted
         if (!allowed) {
             recordAudit("Refus modification paramètres entreprise", allowed = false)
             _feedbackMessage.value = "Action bloquée : accès réservé à la direction ou au gérant d'agence."
@@ -674,9 +794,13 @@ class PressingViewModel(
     ) {
         if (_isBusy.value) return
         val session = _activeRoleSession.value
-        if (!session.canRunCashClose) {
-            recordAudit("Refus clôture Z de caisse", allowed = false)
-            _feedbackMessage.value = "Action bloquée : clôture de caisse réservée au Caissier, Gérant ou Directeur."
+        if (!requireOperationalPermission(AccessPermission.MANAGE_CASH_REGISTER_Z, "Clôture Z de caisse", summary.agencyName)) {
+            return
+        }
+        val policy = activeManagerPolicy.value
+        if (policy != null && !policy.allowCashRegisterClose && session.role != WorkspaceRole.DIRECTEUR) {
+            recordAudit("Refus clôture Z (désactivée sur profil gestionnaire)", allowed = false, persistToFirestore = true)
+            _feedbackMessage.value = "Clôture Z de caisse non autorisée par votre profil gestionnaire."
             return
         }
         if (company.lastCashCloseDate == summary.dateKey) {
@@ -734,7 +858,7 @@ class PressingViewModel(
     }
 
     fun saveService(item: ServiceItem, onDone: () -> Unit = {}) {
-        if (!requirePermission(AccessPermission.MANAGE_CATALOG, "Modifier le catalogue")) return
+        if (!requireOperationalPermission(AccessPermission.MANAGE_CATALOG, "Modifier le catalogue")) return
         viewModelScope.launch {
             _isBusy.value = true
             val res = repository.saveService(currentUserId, item)
@@ -745,7 +869,7 @@ class PressingViewModel(
     }
 
     fun deleteService(serviceId: String) {
-        if (!requirePermission(AccessPermission.MANAGE_CATALOG, "Supprimer un service")) return
+        if (!requireOperationalPermission(AccessPermission.MANAGE_CATALOG, "Supprimer un service")) return
         viewModelScope.launch {
             val res = repository.deleteService(currentUserId, serviceId)
             showResult(res, "Service supprimé.")
@@ -753,7 +877,7 @@ class PressingViewModel(
     }
 
     fun saveClient(client: ClientRecord, onCreated: (String) -> Unit = {}) {
-        if (!requirePermission(AccessPermission.MANAGE_CLIENTS, "Enregistrer un client")) return
+        if (!requireOperationalPermission(AccessPermission.MANAGE_CLIENTS, "Enregistrer un client")) return
         viewModelScope.launch {
             _isBusy.value = true
             val res = repository.saveClient(currentUserId, client)
@@ -771,7 +895,7 @@ class PressingViewModel(
     }
 
     fun deleteClient(clientId: String) {
-        if (!requirePermission(AccessPermission.CANCEL_DELETE_ORDER, "Supprimer un client")) return
+        if (!requireOperationalPermission(AccessPermission.CANCEL_DELETE_ORDER, "Supprimer un client")) return
         viewModelScope.launch {
             val res = repository.deleteClient(currentUserId, clientId)
             showResult(res, "Client supprimé.")
@@ -799,15 +923,85 @@ class PressingViewModel(
         clientSignatureName: String,
         observations: String,
         dueDateMillis: Long,
+        selectedDeliverySlot: DeliverySlot? = null,
         onCreated: (String) -> Unit
     ) {
         if (_isBusy.value) return
-        if (!requirePermission(AccessPermission.CREATE_ORDER, "Créer une commande")) return
+        val session = _activeRoleSession.value
+        if (!requireOperationalPermission(AccessPermission.CREATE_ORDER, "Créer une commande", agencyName)) return
+
+        val company = (companyState.value as? UiState.Success)?.data
+        val policy = activeManagerPolicy.value
+        val subtotal = items.sumOf { it.quantity.coerceAtLeast(1L) * it.unitPrice.coerceAtLeast(0L) }
+        val safeDiscount = discountAmount.coerceIn(0L, subtotal)
+        val totalNet = (subtotal - safeDiscount + expressFee.coerceAtLeast(0L) + deliveryFee.coerceAtLeast(0L) + taxAmount.coerceAtLeast(0L))
+            .coerceAtLeast(0L)
+        val safePaid = paidAmount.coerceIn(0L, totalNet)
+        val remaining = (totalNet - safePaid).coerceAtLeast(0L)
+
+        // Enforce discount permission & configurable ceiling across all non-Director roles
+        if (safeDiscount > 0L && session.role != WorkspaceRole.DIRECTEUR) {
+            if (!session.has(AccessPermission.APPLY_STANDARD_DISCOUNT)) {
+                recordAudit("Remise refusée sur $orderNumber (privilège manquant)", allowed = false, persistToFirestore = true)
+                _feedbackMessage.value = "Privilège « Appliquer remise standard » requis pour accorder une remise."
+                return
+            }
+            val discountPct = if (subtotal > 0L) (safeDiscount.toDouble() / subtotal.toDouble()) * 100.0 else 0.0
+            if (policy != null) {
+                when (val limitDecision = AuthorizationEngine.checkFinancialLimit(
+                    session = session,
+                    operation = SensitiveOperationType.EXCEPTIONAL_DISCOUNT,
+                    amountFcfa = safeDiscount,
+                    discountPercent = discountPct,
+                    policy = policy
+                )) {
+                    is AuthorizationDecision.RequiresApproval, is AuthorizationDecision.Denied -> {
+                        val msg = when (limitDecision) {
+                            is AuthorizationDecision.RequiresApproval -> limitDecision.reasonFr
+                            is AuthorizationDecision.Denied -> limitDecision.reasonFr
+                            else -> ""
+                        }
+                        recordAudit("Plafond remise dépassé sur $orderNumber (${discountPct.toInt()}%)", allowed = false, persistToFirestore = true)
+                        _feedbackMessage.value = msg
+                        return
+                    }
+                    AuthorizationDecision.Allowed -> Unit
+                }
+            } else if (session.role == WorkspaceRole.CAISSIER && company != null && discountPct > company.maxCashierDiscountPercent + 0.01) {
+                recordAudit("Plafond remise Caissier dépassé sur $orderNumber", allowed = false, persistToFirestore = true)
+                _feedbackMessage.value = "Remise limitée à ${company.maxCashierDiscountPercent.toInt()}% sans validation Admin."
+                return
+            }
+        }
+
+        // Enforce deferred payment policy & client creditLimit
+        if (remaining > 0L && session.role != WorkspaceRole.DIRECTEUR) {
+            if (policy != null && !policy.allowDeferredPayment) {
+                recordAudit("Paiement différé bloqué sur $orderNumber (profil gestionnaire)", allowed = false, persistToFirestore = true)
+                _feedbackMessage.value = "Votre profil n'autorise pas les commandes à crédit / paiement différé. Encaissez la totalité ou sollicitez l'Admin."
+                return
+            }
+            val client = (clientsState.value as? UiState.Success)?.data?.firstOrNull { it.id == clientId }
+            if (client != null && client.creditLimit > 0L && (client.balanceDue + remaining) > client.creditLimit) {
+                val currency = company?.currency ?: "FCFA"
+                recordAudit("Plafond crédit client dépassé pour ${client.fullName} ($orderNumber)", allowed = false, persistToFirestore = true)
+                _feedbackMessage.value = "Plafond crédit client dépassé (encours ${formatMoney(client.balanceDue + remaining, currency)} > limite ${formatMoney(client.creditLimit, currency)})."
+                return
+            }
+        }
+
         val orderTrackingToken = TrackingTokenGenerator.generate()
         viewModelScope.launch {
             _isBusy.value = true
             val offlineNow = connectivityObserver != null && !connectivityObserver.isCurrentlyOnline()
             if (offlineNow && offlineSyncRepository != null) {
+                val offlineObs = if (selectedDeliverySlot != null) {
+                    listOf(observations, "Créneau livraison souhaité : ${selectedDeliverySlot.dateIso} (${selectedDeliverySlot.timeRangeLabel})")
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · ")
+                } else {
+                    observations
+                }
                 val localEntity = offlineSyncRepository.enqueueOrder(
                     userId = currentUserId,
                     orderNumber = orderNumber,
@@ -828,13 +1022,17 @@ class PressingViewModel(
                     deliveryZone = deliveryZone,
                     assignedEmployee = assignedEmployee,
                     clientSignatureName = clientSignatureName,
-                    observations = observations,
+                    observations = offlineObs,
                     dueDateMillis = dueDateMillis,
                     trackingToken = orderTrackingToken
                 )
                 _isBusy.value = false
                 recordAudit("Commande $orderNumber mise en cache local Room (hors-ligne)", allowed = true, persistToFirestore = false)
-                _feedbackMessage.value = "Mode hors-ligne : $orderNumber enregistrée en cache local (sync auto au retour d'internet)."
+                _feedbackMessage.value = if (selectedDeliverySlot != null) {
+                    "Mode hors-ligne : $orderNumber en cache local. Le créneau sera confirmé après synchronisation."
+                } else {
+                    "Mode hors-ligne : $orderNumber enregistrée en cache local (sync auto au retour d'internet)."
+                }
                 onCreated(localEntity.localId)
                 return@launch
             }
@@ -863,14 +1061,36 @@ class PressingViewModel(
                 dueDateMillis = dueDateMillis,
                 trackingToken = orderTrackingToken
             )
+            var slotBookedOk = true
+            var slotErrMsg: String? = null
+            if (res.isSuccess && selectedDeliverySlot != null) {
+                val effectiveAddr = clientAddress.ifBlank { deliveryZone.ifBlank { company?.commune ?: "À domicile" } }
+                val booking = DeliveryBooking(
+                    slotId = selectedDeliverySlot.id,
+                    orderNumber = orderNumber.trim(),
+                    trackingToken = orderTrackingToken,
+                    clientName = clientName.trim(),
+                    clientPhone = clientPhone.trim(),
+                    deliveryAddress = effectiveAddr.trim(),
+                    deliveryZone = selectedDeliverySlot.zone.ifBlank { deliveryZone },
+                    agencyName = selectedDeliverySlot.agencyName.ifBlank { agencyName },
+                    dateIso = selectedDeliverySlot.dateIso,
+                    timeRange = selectedDeliverySlot.timeRangeLabel,
+                    status = DeliveryBookingStatus.SCHEDULED.name,
+                    notes = "Réservée lors de la création de $orderNumber"
+                )
+                val slotRes = repository.bookDeliverySlot(currentUserId, selectedDeliverySlot.id, booking)
+                if (slotRes.isFailure) {
+                    slotBookedOk = false
+                    slotErrMsg = slotRes.exceptionOrNull()?.localizedMessage
+                }
+            }
             _isBusy.value = false
             res.fold(
                 onSuccess = { orderId ->
                     recordAudit("Création commande $orderNumber ($agencyName)", allowed = true)
                     val totalPieces = items.sumOf { it.quantity.coerceAtLeast(1L) }
-                    val subtotal = items.sumOf { it.quantity.coerceAtLeast(1L) * it.unitPrice.coerceAtLeast(0L) }
-                    val totalNet = (subtotal - discountAmount.coerceIn(0L, subtotal) + expressFee + deliveryFee + taxAmount).coerceAtLeast(0L)
-                    val currency = (companyState.value as? UiState.Success)?.data?.currency ?: "FCFA"
+                    val currency = company?.currency ?: "FCFA"
                     val totalLabel = formatMoney(totalNet, currency)
                     // Dispatch FCM cashier notification outbox + local alert
                     repository.dispatchPushNotificationRecord(
@@ -895,7 +1115,13 @@ class PressingViewModel(
                             totalLabel = totalLabel
                         )
                     }
-                    _feedbackMessage.value = "Commande $orderNumber créée et comptabilisée."
+                    _feedbackMessage.value = when {
+                        selectedDeliverySlot != null && slotBookedOk ->
+                            "Commande $orderNumber créée et créneau de livraison (${selectedDeliverySlot.timeRangeLabel}) réservé."
+                        selectedDeliverySlot != null && !slotBookedOk ->
+                            "Commande $orderNumber créée, mais le créneau de livraison n'a pas pu être bloqué (${slotErrMsg ?: "complet"})."
+                        else -> "Commande $orderNumber créée et comptabilisée."
+                    }
                     onCreated(orderId)
                 },
                 onFailure = { e ->
@@ -944,9 +1170,22 @@ class PressingViewModel(
         qualityChecked: Boolean = order.qualityChecked,
         note: String = ""
     ) {
+        if (newStatus == OrderStatus.CANCELLED) {
+            cancelOrderWithReason(order, note.ifBlank { "Annulation depuis le suivi commande" })
+            return
+        }
         val session = _activeRoleSession.value
+        val requiredPerm = when (newStatus) {
+            OrderStatus.READY -> AccessPermission.VALIDATE_QUALITY
+            OrderStatus.DELIVERED -> AccessPermission.MANAGE_DELIVERY_RUNS
+            OrderStatus.PICKED_UP -> if (session.has(AccessPermission.COLLECT_PAYMENT)) AccessPermission.COLLECT_PAYMENT else AccessPermission.CREATE_ORDER
+            else -> if (session.has(AccessPermission.ADVANCE_PRODUCTION)) AccessPermission.ADVANCE_PRODUCTION else AccessPermission.RETURN_FOR_REWORK
+        }
+        if (!requireOperationalPermission(requiredPerm, "Transition ${order.orderNumber} → ${newStatus.labelFr}", order.agencyName)) {
+            return
+        }
         if (!session.canTransitionOrderTo(newStatus)) {
-            recordAudit("Refus transition ${order.orderNumber} → ${newStatus.labelFr}", allowed = false)
+            recordAudit("Refus transition ${order.orderNumber} → ${newStatus.labelFr}", allowed = false, persistToFirestore = true)
             _feedbackMessage.value = "Votre rôle ne permet pas de passer cette commande à « ${newStatus.labelFr} »."
             return
         }
@@ -963,6 +1202,50 @@ class PressingViewModel(
                 }
             }
             showResult(res, "Statut mis à jour : ${newStatus.labelFr}")
+        }
+    }
+
+    fun cancelOrderWithReason(order: PressingOrder, reason: String) {
+        if (_isBusy.value) return
+        if (!requireOperationalPermission(AccessPermission.CANCEL_DELETE_ORDER, "Annuler ${order.orderNumber}", order.agencyName)) return
+        val safeReason = reason.trim()
+        if (safeReason.length < 4) {
+            _feedbackMessage.value = "Indiquez un motif d'annulation (minimum 4 caractères)."
+            return
+        }
+        val session = _activeRoleSession.value
+        val policy = activeManagerPolicy.value
+        if (policy != null && session.role != WorkspaceRole.DIRECTEUR) {
+            val hasExecutedApproval = approvalRequestsState.value.any { req ->
+                req.operationEnum() == SensitiveOperationType.ORDER_CANCELLATION &&
+                    req.resourceRef.equals(order.orderNumber, ignoreCase = true) &&
+                    req.statusEnum() in listOf(ApprovalStatus.APPROVED, ApprovalStatus.EXECUTED)
+            }
+            if (!hasExecutedApproval) {
+                submitApprovalRequest(
+                    operationType = SensitiveOperationType.ORDER_CANCELLATION,
+                    resourceRef = order.orderNumber,
+                    amountFcfa = order.totalAmount,
+                    ceilingFcfa = 0L,
+                    reason = safeReason
+                )
+                return
+            }
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.cancelOrderReconciled(
+                userId = currentUserId,
+                order = order,
+                actorName = session.operatorName,
+                reason = safeReason,
+                activeBookings = deliveryBookingsState.value
+            )
+            _isBusy.value = false
+            if (res.isSuccess) {
+                recordAudit("Commande ${order.orderNumber} annulée et réconciliée : $safeReason", allowed = true, persistToFirestore = true)
+            }
+            showResult(res, "Commande ${order.orderNumber} annulée et réconciliée (solde client & livraison libérés).")
         }
     }
 
@@ -997,16 +1280,12 @@ class PressingViewModel(
         garmentIndex: Int,
         newWorkshopStatus: GarmentWorkshopStatus
     ) {
-        val session = _activeRoleSession.value
         val requiredPerm = when (newWorkshopStatus) {
             GarmentWorkshopStatus.READY -> AccessPermission.VALIDATE_QUALITY
             else -> AccessPermission.ADVANCE_PRODUCTION
         }
-        if (!session.has(requiredPerm)) {
-            recordAudit("Refus atelier ${order.orderNumber} → ${newWorkshopStatus.labelFr}", allowed = false)
-            _feedbackMessage.value = "Privilège « ${requiredPerm.labelFr} » requis pour cette étape."
-            return
-        }
+        if (!requireOperationalPermission(requiredPerm, "Atelier ${order.orderNumber} → ${newWorkshopStatus.labelFr}")) return
+        val session = _activeRoleSession.value
         viewModelScope.launch {
             _isBusy.value = true
             val res = repository.updateGarmentWorkshopStatus(
@@ -1039,7 +1318,7 @@ class PressingViewModel(
         targetStage: GarmentWorkshopStatus,
         reason: String
     ) {
-        if (!requirePermission(AccessPermission.RETURN_FOR_REWORK, "Renvoyer ${order.orderNumber} en reprise")) return
+        if (!requireOperationalPermission(AccessPermission.RETURN_FOR_REWORK, "Renvoyer ${order.orderNumber} en reprise")) return
         val session = _activeRoleSession.value
         viewModelScope.launch {
             _isBusy.value = true
@@ -1064,7 +1343,7 @@ class PressingViewModel(
 
     fun recordOrderPayment(order: PressingOrder, amount: Long, method: PaymentMethod) {
         if (_isBusy.value) return
-        if (!requirePermission(AccessPermission.COLLECT_PAYMENT, "Encaisser ${order.orderNumber}")) return
+        if (!requireOperationalPermission(AccessPermission.COLLECT_PAYMENT, "Encaisser ${order.orderNumber}")) return
         viewModelScope.launch {
             _isBusy.value = true
             val res = repository.recordOrderPayment(currentUserId, order, amount, method)
@@ -1077,7 +1356,7 @@ class PressingViewModel(
     }
 
     fun assignDelivery(order: PressingOrder, driverName: String, zone: String, markDelivered: Boolean = false) {
-        if (!requirePermission(AccessPermission.MANAGE_DELIVERY_RUNS, "Gérer livraison ${order.orderNumber}")) return
+        if (!requireOperationalPermission(AccessPermission.MANAGE_DELIVERY_RUNS, "Gérer livraison ${order.orderNumber}")) return
         viewModelScope.launch {
             _isBusy.value = true
             val res = repository.assignDelivery(currentUserId, order, driverName, zone, markDelivered)
@@ -1097,7 +1376,7 @@ class PressingViewModel(
         recipientName: String,
         proofNote: String
     ) {
-        if (!requirePermission(AccessPermission.MANAGE_DELIVERY_RUNS, "Valider livraison ${order.orderNumber}")) return
+        if (!requireOperationalPermission(AccessPermission.MANAGE_DELIVERY_RUNS, "Valider livraison ${order.orderNumber}")) return
         val session = _activeRoleSession.value
         viewModelScope.launch {
             _isBusy.value = true
@@ -1123,12 +1402,51 @@ class PressingViewModel(
 
     fun addAccountingEntry(entry: AccountingEntry, onDone: () -> Unit = {}) {
         val session = _activeRoleSession.value
-        val allowed = session.has(AccessPermission.ADD_EXPENSE) ||
-            (entry.entryType != "EXPENSE" && session.has(AccessPermission.COLLECT_PAYMENT))
-        if (!allowed) {
-            recordAudit("Refus écriture comptable (${entry.entryType})", allowed = false, persistToFirestore = true)
-            _feedbackMessage.value = "Privilège « Saisir dépense caisse » requis."
+        val requiredPerm = if (entry.entryType == "EXPENSE" || entry.entryType == "REFUND") {
+            AccessPermission.ADD_EXPENSE
+        } else {
+            AccessPermission.COLLECT_PAYMENT
+        }
+        if (!requireOperationalPermission(requiredPerm, "Écriture comptable (${entry.entryType})", entry.agencyName)) {
             return
+        }
+        val policy = activeManagerPolicy.value
+        if (policy != null && session.role != WorkspaceRole.DIRECTEUR) {
+            val opType = when (entry.entryType) {
+                "REFUND" -> SensitiveOperationType.REFUND
+                "EXPENSE" -> SensitiveOperationType.LARGE_EXPENSE
+                else -> SensitiveOperationType.CASH_ADJUSTMENT
+            }
+            if (entry.entryType == "EXPENSE" || entry.entryType == "REFUND") {
+                val allTx = (transactionsState.value as? UiState.Success)?.data.orEmpty()
+                val dailyTotal = AuthorizationEngine.computeTodayOperationTotalFcfa(
+                    transactions = allTx,
+                    agencyName = entry.agencyName.ifBlank { session.isolatedAgency }
+                )
+                when (val limitDecision = AuthorizationEngine.checkFinancialLimit(
+                    session = session,
+                    operation = opType,
+                    amountFcfa = entry.amount,
+                    dailyCumulativeFcfa = dailyTotal,
+                    policy = policy
+                )) {
+                    is AuthorizationDecision.RequiresApproval -> {
+                        recordAudit(
+                            action = "Plafond dépassé (${opType.labelFr} ${entry.amount} FCFA) — validation Admin requise",
+                            allowed = false,
+                            persistToFirestore = true
+                        )
+                        _feedbackMessage.value = limitDecision.reasonFr
+                        return
+                    }
+                    is AuthorizationDecision.Denied -> {
+                        recordAudit("Écriture bloquée : ${limitDecision.reasonFr}", allowed = false, persistToFirestore = true)
+                        _feedbackMessage.value = limitDecision.reasonFr
+                        return
+                    }
+                    AuthorizationDecision.Allowed -> Unit
+                }
+            }
         }
         viewModelScope.launch {
             _isBusy.value = true
@@ -1144,12 +1462,12 @@ class PressingViewModel(
 
     fun saveStockItem(item: StockItem, onDone: () -> Unit = {}) {
         val session = _activeRoleSession.value
-        val allowed = session.has(AccessPermission.ADVANCE_PRODUCTION) || session.has(AccessPermission.CONFIGURE_PRINTER_AND_AGENCY)
-        if (!allowed) {
-            recordAudit("Refus modification stock", allowed = false, persistToFirestore = true)
-            _feedbackMessage.value = "Action bloquée : droits atelier ou gérant requis."
-            return
+        val perm = if (session.has(AccessPermission.CONFIGURE_PRINTER_AND_AGENCY)) {
+            AccessPermission.CONFIGURE_PRINTER_AND_AGENCY
+        } else {
+            AccessPermission.ADVANCE_PRODUCTION
         }
+        if (!requireOperationalPermission(perm, "Modifier stock / équipement")) return
         viewModelScope.launch {
             _isBusy.value = true
             val res = repository.saveStockItem(currentUserId, item)
@@ -1160,7 +1478,7 @@ class PressingViewModel(
     }
 
     fun deleteStockItem(stockId: String) {
-        if (!requirePermission(AccessPermission.CONFIGURE_PRINTER_AND_AGENCY, "Supprimer un article de stock")) return
+        if (!requireOperationalPermission(AccessPermission.CONFIGURE_PRINTER_AND_AGENCY, "Supprimer un article de stock")) return
         viewModelScope.launch {
             val res = repository.deleteStockItem(currentUserId, stockId)
             showResult(res, "Article supprimé du stock.")
@@ -1227,7 +1545,7 @@ class PressingViewModel(
     }
 
     fun createClaim(claim: ClaimRecord, onDone: () -> Unit = {}) {
-        if (!requirePermission(AccessPermission.HANDLE_SAV_CLAIMS, "Créer une réclamation")) return
+        if (!requireOperationalPermission(AccessPermission.HANDLE_SAV_CLAIMS, "Créer une réclamation")) return
         viewModelScope.launch {
             _isBusy.value = true
             val res = repository.createClaim(currentUserId, claim)
@@ -1238,7 +1556,7 @@ class PressingViewModel(
     }
 
     fun updateClaimStatus(claimId: String, status: String, severity: String, resolutionNote: String) {
-        if (!requirePermission(AccessPermission.HANDLE_SAV_CLAIMS, "Mettre à jour une réclamation")) return
+        if (!requireOperationalPermission(AccessPermission.HANDLE_SAV_CLAIMS, "Mettre à jour une réclamation")) return
         viewModelScope.launch {
             _isBusy.value = true
             val res = repository.updateClaimStatus(currentUserId, claimId, status, severity, resolutionNote)
@@ -1367,16 +1685,17 @@ class PressingViewModel(
         val agency = session.isolatedAgency
             ?: (companyState.value as? UiState.Success)?.data?.agencies?.firstOrNull()
             ?: "Agence Principale"
+        val cleanRef = resourceRef.trim().ifBlank { "OP-${System.currentTimeMillis() % 100000}" }.take(80)
         val req = ApprovalRequestRecord(
             agencyName = agency,
             requestedBy = session.operatorName,
             requestedByRole = session.role.labelFr,
             operationType = operationType.name,
-            resourceRef = resourceRef.trim().ifBlank { "OP-${System.currentTimeMillis() % 100000}" },
+            resourceRef = cleanRef,
             amountFcfa = amountFcfa.coerceAtLeast(0L),
             ceilingFcfa = ceilingFcfa.coerceAtLeast(0L),
             reason = safeReason,
-            payloadHash = AuthorizationEngine.computePayloadHash(operationType.name, resourceRef, amountFcfa, agency),
+            payloadHash = AuthorizationEngine.computePayloadHash(operationType.name, cleanRef, amountFcfa, agency),
             status = ApprovalStatus.PENDING.name
         )
         viewModelScope.launch {
@@ -1416,6 +1735,7 @@ class PressingViewModel(
         }
         val targetStatus = if (approve) ApprovalStatus.EXECUTED else ApprovalStatus.REJECTED
         val execTs = if (approve) System.currentTimeMillis() else 0L
+        val safeNote = note.trim().ifBlank { if (approve) "Approuvée et exécutée" else "Rejetée par l'administrateur" }
         viewModelScope.launch {
             _isBusy.value = true
             val res = repository.reviewApprovalRequest(
@@ -1423,19 +1743,93 @@ class PressingViewModel(
                 requestId = request.id,
                 newStatus = targetStatus,
                 reviewedBy = reviewer.operatorName,
-                reviewNote = note.trim().ifBlank { if (approve) "Approuvée et exécutée" else "Rejetée par l'administrateur" },
+                reviewNote = safeNote,
                 executedAtMillis = execTs
             )
+            var sideEffectNote = ""
+            if (approve && res.isSuccess) {
+                val allOrders = (ordersState.value as? UiState.Success)?.data.orEmpty()
+                when (request.operationEnum()) {
+                    SensitiveOperationType.REFUND -> {
+                        repository.addAccountingEntry(
+                            currentUserId,
+                            AccountingEntry(
+                                reference = "RMB-${request.resourceRef.takeLast(8)}-${execTs % 1000}",
+                                entryType = "REFUND",
+                                category = "Remboursement approuvé",
+                                syscohadaAccount = "709",
+                                label = "Remboursement ${request.resourceRef} · validé par ${reviewer.operatorName}",
+                                amount = request.amountFcfa,
+                                paymentMethod = PaymentMethod.ESPECES.name,
+                                counterparty = request.requestedBy,
+                                agencyName = request.agencyName
+                            )
+                        )
+                        sideEffectNote = " Écriture SYSCOHADA 709 générée."
+                    }
+                    SensitiveOperationType.LARGE_EXPENSE,
+                    SensitiveOperationType.CASH_ADJUSTMENT -> {
+                        val isExpense = request.operationEnum() == SensitiveOperationType.LARGE_EXPENSE
+                        repository.addAccountingEntry(
+                            currentUserId,
+                            AccountingEntry(
+                                reference = "${if (isExpense) "DEP" else "CAJ"}-${execTs % 100000}",
+                                entryType = "EXPENSE",
+                                category = request.operationEnum().labelFr,
+                                syscohadaAccount = if (isExpense) "604" else "571",
+                                label = "${request.operationEnum().labelFr} ${request.resourceRef} · ${request.reason}".take(200),
+                                amount = request.amountFcfa,
+                                paymentMethod = PaymentMethod.ESPECES.name,
+                                counterparty = request.requestedBy,
+                                agencyName = request.agencyName
+                            )
+                        )
+                        sideEffectNote = " Écriture comptable comptabilisée."
+                    }
+                    SensitiveOperationType.ORDER_CANCELLATION -> {
+                        val targetOrder = allOrders.firstOrNull {
+                            it.orderNumber.equals(request.resourceRef, ignoreCase = true)
+                        }
+                        if (targetOrder != null && targetOrder.orderStatusEnum() != OrderStatus.CANCELLED) {
+                            repository.cancelOrderReconciled(
+                                userId = currentUserId,
+                                order = targetOrder,
+                                actorName = reviewer.operatorName,
+                                reason = "${request.reason} ($safeNote)",
+                                activeBookings = deliveryBookingsState.value
+                            )
+                            sideEffectNote = " Commande ${targetOrder.orderNumber} annulée et réconciliée."
+                        }
+                    }
+                    SensitiveOperationType.EXCEPTIONAL_DISCOUNT -> {
+                        val targetOrder = allOrders.firstOrNull {
+                            it.orderNumber.equals(request.resourceRef, ignoreCase = true)
+                        }
+                        if (targetOrder != null) {
+                            repository.appendOrderObservationNote(
+                                userId = currentUserId,
+                                order = targetOrder,
+                                noteText = "Remise exceptionnelle approuvée (${request.amountFcfa}) par ${reviewer.operatorName} : $safeNote"
+                            )
+                            sideEffectNote = " Accord consigné sur ${targetOrder.orderNumber}."
+                        }
+                    }
+                    SensitiveOperationType.STOCK_ADJUSTMENT,
+                    SensitiveOperationType.PRICE_OVERRIDE -> Unit
+                }
+            }
             _isBusy.value = false
             if (res.isSuccess) {
                 recordAudit(
-                    action = "${if (approve) "Demande approuvée & exécutée" else "Demande rejetée"} : ${request.operationEnum().labelFr} (${formatMoney(request.amountFcfa)})",
-                    allowed = approve
+                    action = "${if (approve) "Demande approuvée & exécutée" else "Demande rejetée"} : ${request.operationEnum().labelFr} (${formatMoney(request.amountFcfa)})$sideEffectNote",
+                    allowed = approve,
+                    persistToFirestore = true
                 )
             }
             showResult(
                 res,
-                if (approve) "Demande approuvée, exécutée et journalisée." else "Demande rejetée et motif enregistré."
+                if (approve) "Demande approuvée, exécutée et journalisée.$sideEffectNote"
+                else "Demande rejetée et motif enregistré."
             )
         }
     }

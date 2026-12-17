@@ -135,7 +135,7 @@ fun AccessDeniedScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    RoleBadgeChip(role = session.role)
+                    RoleBadgeChip(role = session.role, isSuperAdmin = session.isSuperAdmin)
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = SoftBlueContainer
@@ -152,7 +152,7 @@ fun AccessDeniedScreen(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = session.isolatedAgency ?: "Multi-agences",
+                                text = if (session.isSuperAdmin) "Gouvernance Plateforme" else session.isolatedAgency ?: "Multi-agences",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = RoyalBlue

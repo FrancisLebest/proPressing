@@ -4,6 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -122,38 +127,40 @@ fun AppRoot(
         mutableStateOf(OnboardingPrefs.isOnboardingCompleted(context))
     }
 
-    if (!splashCompleted) {
-        BrandSplashScreen(onFinished = { splashCompleted = true })
-        return
+    val stageKey = when {
+        !splashCompleted -> "splash"
+        sessionState !is AuthSessionState.Authenticated && !onboardingCompleted -> "onboarding"
+        sessionState !is AuthSessionState.Authenticated -> "auth"
+        else -> "app"
     }
 
-    when (val session = sessionState) {
-        AuthSessionState.CheckingSession,
-        AuthSessionState.Unauthenticated -> {
-            if (!onboardingCompleted) {
-                OnboardingCarouselScreen(
-                    onComplete = { onboardingCompleted = true }
-                )
-            } else {
-                // Unauthenticated session: only AuthScreen is composed; zero Firestore queries run
-                AuthScreen(authViewModel = authViewModel)
-            }
-        }
-
-        is AuthSessionState.Authenticated -> {
-            val userProfile = session.user
-            // Key composition & ViewModel by UID so account switches tear down listeners cleanly
-            key(userProfile.uid) {
-                AuthenticatedPressingApp(
-                    userProfile = userProfile,
-                    authUiState = authUiState,
-                    authViewModel = authViewModel,
-                    adminViewModel = adminViewModel,
-                    themeMode = themeMode,
-                    isDarkTheme = isDarkTheme,
-                    onSelectThemeMode = onSelectThemeMode,
-                    onToggleDarkTheme = onToggleDarkTheme
-                )
+    AnimatedContent(
+        targetState = stageKey,
+        transitionSpec = {
+            fadeIn(tween(320)) togetherWith fadeOut(tween(240))
+        },
+        label = "app_launch_flow"
+    ) { stage ->
+        when (stage) {
+            "splash" -> BrandSplashScreen(onFinished = { splashCompleted = true })
+            "onboarding" -> OnboardingCarouselScreen(onComplete = { onboardingCompleted = true })
+            "auth" -> AuthScreen(authViewModel = authViewModel)
+            else -> {
+                val userProfile = (sessionState as? AuthSessionState.Authenticated)?.user
+                if (userProfile != null) {
+                    key(userProfile.uid) {
+                        AuthenticatedPressingApp(
+                            userProfile = userProfile,
+                            authUiState = authUiState,
+                            authViewModel = authViewModel,
+                            adminViewModel = adminViewModel,
+                            themeMode = themeMode,
+                            isDarkTheme = isDarkTheme,
+                            onSelectThemeMode = onSelectThemeMode,
+                            onToggleDarkTheme = onToggleDarkTheme
+                        )
+                    }
+                }
             }
         }
     }

@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -58,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.escapeHtml
 import com.example.core.formatDateTime
@@ -142,11 +144,29 @@ fun FinanceScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = selectedTab) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Caisse") })
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Journal") })
-            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Bilan") })
-            Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text("Clôture") })
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val financeTabs = listOf("Caisse", "Journal", "Bilan", "Clôture")
+            if (maxWidth < 380.dp) {
+                ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
+                    financeTabs.forEachIndexed { idx, lbl ->
+                        Tab(
+                            selected = selectedTab == idx,
+                            onClick = { selectedTab = idx },
+                            text = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
+                }
+            } else {
+                TabRow(selectedTabIndex = selectedTab) {
+                    financeTabs.forEachIndexed { idx, lbl ->
+                        Tab(
+                            selected = selectedTab == idx,
+                            onClick = { selectedTab = idx },
+                            text = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
+                }
+            }
         }
 
         LazyColumn(

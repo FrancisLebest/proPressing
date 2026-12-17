@@ -7,6 +7,15 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -284,7 +293,7 @@ fun SetupWizardScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Configuration Obligatoire · Étape $currentStep / 10",
+                        text = "Étape $currentStep / 10",
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFFD6E4FF),
                         softWrap = true
@@ -297,8 +306,13 @@ fun SetupWizardScreen(
                         softWrap = true
                     )
                     Spacer(Modifier.height(8.dp))
+                    val animatedProgress by animateFloatAsState(
+                        targetValue = currentStep / 10f,
+                        animationSpec = tween(320, easing = FastOutSlowInEasing),
+                        label = "wizard_progress"
+                    )
                     LinearProgressIndicator(
-                        progress = { currentStep / 10f },
+                        progress = { animatedProgress },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp),
@@ -440,18 +454,15 @@ fun SetupWizardScreen(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
-                                text = "Le SaaS tout-en-un pour les pressings africains",
+                                text = "Configurez votre pressing en quelques instants",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MidnightNavy
                             )
                             listOf(
-                                "Multi-agences isolées & données privées",
-                                "Facturation FCFA, Mobile Money & reçus QR",
-                                "Stocks, consommables & suivi des machines",
-                                "Clients VIP, fidélisation & portail client",
-                                "Comptabilité SYSCOHADA & rapports",
-                                "Rôles granulaires & accès 24h/24"
+                                "Multi-agences isolées & rôles sécurisés",
+                                "Encaissements Mobile Money & reçus QR",
+                                "Suivi atelier, stocks & comptabilité FCFA"
                             ).forEach { perk ->
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -494,19 +505,23 @@ fun SetupWizardScreen(
                 border = BorderStroke(1.dp, PastelBlueBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = STEP_TITLES[currentStep - 1],
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MidnightNavy
-                    )
-                    when (currentStep) {
+                AnimatedContent(
+                    targetState = currentStep,
+                    transitionSpec = {
+                        val direction = if (targetState >= initialState) 1 else -1
+                        (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { direction * it / 8 } +
+                            fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(180)) { -direction * it / 8 } + fadeOut(tween(150)))
+                    },
+                    label = "setup_wizard_step"
+                ) { step ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        when (step) {
                 1 -> {
                     OutlinedTextField(
                         value = companyName,
@@ -1176,9 +1191,10 @@ fun SetupWizardScreen(
                             )
                         }
                     }
+                        }
+                    }
                 }
             }
-                }
             }
             Spacer(Modifier.height(24.dp))
                 }

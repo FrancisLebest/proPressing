@@ -351,76 +351,120 @@ data class ActiveRoleSession(
     val permissions: Set<AccessPermission> = RolePermissionMatrix.defaultPermissionsFor(WorkspaceRole.DIRECTEUR),
     val isSuperAdmin: Boolean = false
 ) {
+    companion object {
+        const val SUPER_ADMIN_PRIVILEGE_RANK = 1000
+        val SUPER_ADMIN_ALLOWED_ROUTES: Set<String> = setOf(
+            "dashboard",
+            "roles_rbac",
+            "saas_admin",
+            "staff",
+            "reports",
+            "notifications",
+            "profile",
+            "help",
+            "more"
+        )
+    }
+
+    /** Super-Admin always outranks every tenant role (1000 > Directeur 100 > Gérant 70 > ...). */
+    val effectivePrivilegeRank: Int
+        get() = if (isSuperAdmin) SUPER_ADMIN_PRIVILEGE_RANK else role.privilegeRank
+
+    val roleDisplayTitleFr: String
+        get() = if (isSuperAdmin) "Super-Admin Plateforme" else role.labelFr
+
+    val roleShortTitleFr: String
+        get() = if (isSuperAdmin) "Super-Admin" else role.shortTitleFr
+
     val effectiveScope: DataIsolationScope
         get() = when {
+            isSuperAdmin -> DataIsolationScope.ALL_TENANT_AGENCIES
             role == WorkspaceRole.LIVREUR -> DataIsolationScope.PERSONAL_ASSIGNMENTS
             isolatedAgency != null -> DataIsolationScope.SINGLE_AGENCY
             else -> role.defaultScope
         }
 
-    /** Strictly false for OPERATEUR, CONTROLE_QUALITE, and LIVREUR (who only sees COD balance separately). */
+    /** Strictly false for Super-Admin, OPERATEUR, CONTROLE_QUALITE, and LIVREUR. */
     val canViewFinancialAmounts: Boolean
-        get() = has(AccessPermission.VIEW_AGENCY_REVENUE) ||
-            has(AccessPermission.VIEW_MULTI_AGENCY_SYSCOHADA) ||
-            has(AccessPermission.COLLECT_PAYMENT)
+        get() = !isSuperAdmin && (
+            has(AccessPermission.VIEW_AGENCY_REVENUE) ||
+                has(AccessPermission.VIEW_MULTI_AGENCY_SYSCOHADA) ||
+                has(AccessPermission.COLLECT_PAYMENT)
+            )
 
     /** True ONLY for drivers collecting unpaid COD balances on their assigned delivery runs. */
     val canViewDeliveryCodAmount: Boolean
-        get() = role == WorkspaceRole.LIVREUR && has(AccessPermission.MANAGE_DELIVERY_RUNS)
+        get() = !isSuperAdmin && role == WorkspaceRole.LIVREUR && has(AccessPermission.MANAGE_DELIVERY_RUNS)
 
     /** Only Directeur Général and Gérant d'Agence can modify agency profile, 43-garment tariffs, and discount caps. */
     val canEditAgencySettingsAndTariffs: Boolean
-        get() = has(AccessPermission.CONFIGURE_PRINTER_AND_AGENCY) || has(AccessPermission.MANAGE_CATALOG)
+        get() = !isSuperAdmin && (has(AccessPermission.CONFIGURE_PRINTER_AND_AGENCY) || has(AccessPermission.MANAGE_CATALOG))
 
     /** Directeur, Gérant d'Agence, and Caissier can configure the local Bluetooth thermal printer. */
     val canManageLocalPrinter: Boolean
-        get() = has(AccessPermission.CONFIGURE_PRINTER_AND_AGENCY) ||
-            has(AccessPermission.MANAGE_CASH_REGISTER_Z) ||
-            has(AccessPermission.COLLECT_PAYMENT)
+        get() = !isSuperAdmin && (
+            has(AccessPermission.CONFIGURE_PRINTER_AND_AGENCY) ||
+                has(AccessPermission.MANAGE_CASH_REGISTER_Z) ||
+                has(AccessPermission.COLLECT_PAYMENT)
+            )
 
     /** Directeur, Gérant d'Agence, and Caissier can execute daily Z de Caisse closing. */
     val canRunCashClose: Boolean
-        get() = has(AccessPermission.MANAGE_CASH_REGISTER_Z)
+        get() = !isSuperAdmin && has(AccessPermission.MANAGE_CASH_REGISTER_Z)
 
     /** Client receipts with FCFA prices are restricted to roles with explicit financial receipt privilege. */
     val canPrintFinancialReceipt: Boolean
-        get() = has(AccessPermission.REPRINT_CLIENT_RECEIPT) && canViewFinancialAmounts
+        get() = !isSuperAdmin && has(AccessPermission.REPRINT_CLIENT_RECEIPT) && canViewFinancialAmounts
 
     /** Workshop garment labels (without prices) are available to reception, cashier, workshop, and QC roles. */
     val canPrintGarmentLabels: Boolean
-        get() = has(AccessPermission.REPRINT_GARMENT_LABEL)
+        get() = !isSuperAdmin && has(AccessPermission.REPRINT_GARMENT_LABEL)
 
     /** Quality Control, Agency Manager, and Director can send a non-compliant garment back to rework. */
     val canReworkGarment: Boolean
-        get() = has(AccessPermission.RETURN_FOR_REWORK)
+        get() = !isSuperAdmin && has(AccessPermission.RETURN_FOR_REWORK)
 
-    /** Operational order visibility (Directeur, Gérant, Caissier, Opérateur, Qualité). */
+    /** Operational order visibility (Directeur, Gérant, Caissier, Opérateur, Qualité). Never Super-Admin. */
     val canViewOperationalOrders: Boolean
-        get() = has(AccessPermission.CREATE_ORDER) ||
-            has(AccessPermission.EDIT_ORDER) ||
-            has(AccessPermission.ADVANCE_PRODUCTION) ||
-            has(AccessPermission.VALIDATE_QUALITY)
+        get() = !isSuperAdmin && (
+            has(AccessPermission.CREATE_ORDER) ||
+                has(AccessPermission.EDIT_ORDER) ||
+                has(AccessPermission.ADVANCE_PRODUCTION) ||
+                has(AccessPermission.VALIDATE_QUALITY)
+            )
 
-    fun canTransitionOrderTo(target: OrderStatus): Boolean = when (target) {
-        OrderStatus.READY -> has(AccessPermission.VALIDATE_QUALITY)
-        OrderStatus.DELIVERED -> has(AccessPermission.MANAGE_DELIVERY_RUNS)
-        OrderStatus.CANCELLED -> has(AccessPermission.CANCEL_DELETE_ORDER)
-        OrderStatus.PICKED_UP -> has(AccessPermission.COLLECT_PAYMENT) || has(AccessPermission.CREATE_ORDER)
-        else -> has(AccessPermission.ADVANCE_PRODUCTION) || has(AccessPermission.RETURN_FOR_REWORK)
+    fun canTransitionOrderTo(target: OrderStatus): Boolean {
+        if (isSuperAdmin) return false
+        return when (target) {
+            OrderStatus.READY -> has(AccessPermission.VALIDATE_QUALITY)
+            OrderStatus.DELIVERED -> has(AccessPermission.MANAGE_DELIVERY_RUNS)
+            OrderStatus.CANCELLED -> has(AccessPermission.CANCEL_DELETE_ORDER)
+            OrderStatus.PICKED_UP -> has(AccessPermission.COLLECT_PAYMENT) || has(AccessPermission.CREATE_ORDER)
+            else -> has(AccessPermission.ADVANCE_PRODUCTION) || has(AccessPermission.RETURN_FOR_REWORK)
+        }
     }
 
     fun has(permission: AccessPermission): Boolean = permission in permissions
 
+    /**
+     * Strict dashboard & route isolation:
+     * - Super-Admin sees ONLY governance/platform/privilege administration routes (never pressing operational counter/workshop).
+     * - Every tenant role sees ONLY the modules and dashboards belonging to its role.
+     */
     fun canAccessRoute(route: String): Boolean {
+        if (isSuperAdmin) {
+            return route in SUPER_ADMIN_ALLOWED_ROUTES
+        }
         return when (route) {
-            "dashboard", "help", "client_portal", "more", "notifications", "profile" -> true
+            "dashboard", "help", "more", "notifications", "profile" -> true
+            "client_portal" -> role == WorkspaceRole.DIRECTEUR || role == WorkspaceRole.GERANT_AGENCE || role == WorkspaceRole.CAISSIER
             "orders" -> canViewOperationalOrders
             "order_detail" -> canViewOperationalOrders || canViewDeliveryCodAmount
             "finance" -> has(AccessPermission.VIEW_MULTI_AGENCY_SYSCOHADA) || has(AccessPermission.VIEW_AGENCY_REVENUE)
             "marketing" -> has(AccessPermission.SEND_WHATSAPP_NOTIFICATION) && has(AccessPermission.MANAGE_CLIENTS)
             "settings" -> canEditAgencySettingsAndTariffs || canManageLocalPrinter || canRunCashClose
-            "roles_rbac" -> isSuperAdmin || has(AccessPermission.EDIT_PRIVILEGE_MATRIX) || has(AccessPermission.VIEW_SECURITY_AUDIT_LOG)
-            "saas_admin" -> isSuperAdmin || (role == WorkspaceRole.DIRECTEUR && has(AccessPermission.VIEW_MULTI_AGENCY_SYSCOHADA))
+            "roles_rbac" -> has(AccessPermission.EDIT_PRIVILEGE_MATRIX) || has(AccessPermission.VIEW_SECURITY_AUDIT_LOG)
+            "saas_admin" -> role == WorkspaceRole.DIRECTEUR && has(AccessPermission.VIEW_MULTI_AGENCY_SYSCOHADA)
             else -> {
                 val req = RolePermissionMatrix.requiredPermissionForRoute(route) ?: return false
                 has(req)
@@ -429,6 +473,7 @@ data class ActiveRoleSession(
     }
 
     fun scopeLabel(): String = when {
+        isSuperAdmin -> "Gouvernance Plateforme · Droits, Privilèges & SaaS"
         role == WorkspaceRole.LIVREUR -> "Tournées de $operatorName${isolatedAgency?.let { " · $it" } ?: ""}"
         isolatedAgency != null -> "Agence isolée : $isolatedAgency"
         else -> "Toutes les agences (Multi-agences)"
@@ -436,22 +481,20 @@ data class ActiveRoleSession(
 
     /**
      * Anti-privilege-escalation check:
-     * Only DIRECTEUR may assign DIRECTEUR or GERANT_AGENCE.
-     * Any other role with user-management permission can only assign roles strictly below its own rank.
+     * Super-Admin and Directeur may assign tenant roles; any other authorized manager can assign ONLY strictly lower roles.
      */
     fun canAssignRole(targetRole: WorkspaceRole): Boolean {
-        if (role == WorkspaceRole.DIRECTEUR || isSuperAdmin) return true
+        if (isSuperAdmin || role == WorkspaceRole.DIRECTEUR) return true
         val canManageAgencyTeam = has(AccessPermission.MANAGE_USERS_AND_ROLES) ||
             role == WorkspaceRole.GERANT_AGENCE
         if (!canManageAgencyTeam) return false
-        return targetRole.privilegeRank < role.privilegeRank
+        return targetRole.privilegeRank < effectivePrivilegeRank
     }
 
     /**
      * Anti-privilege-escalation guard for creating/updating/deleting employee records:
-     * - Blocks non-Directors from modifying a record belonging to an equal/higher role (e.g., DIRECTEUR/GERANT_AGENCE)
-     * - Blocks self-role modification
-     * - Enforces isolated agency boundary for non-Directors
+     * - Super-Admin sits above all tenant roles and governs every employee/role assignment.
+     * - Non-Super-Admin non-Directors are strictly blocked from equal/higher roles, self-role edits, and cross-agency edits.
      */
     fun canModifyEmployee(
         existingEmployee: EmployeeRecord?,
@@ -460,7 +503,7 @@ data class ActiveRoleSession(
         actorPhone: String = ""
     ): Boolean {
         if (!canAssignRole(targetRole)) return false
-        if (role != WorkspaceRole.DIRECTEUR) {
+        if (!isSuperAdmin && role != WorkspaceRole.DIRECTEUR) {
             val ownAgency = isolatedAgency
             if (!ownAgency.isNullOrBlank() && targetAgencyName.isNotBlank() &&
                 !targetAgencyName.equals(ownAgency, ignoreCase = true)
@@ -469,7 +512,7 @@ data class ActiveRoleSession(
             }
             if (existingEmployee != null) {
                 val existingRole = WorkspaceRole.fromRaw(existingEmployee.role)
-                if (existingRole.privilegeRank >= role.privilegeRank) return false
+                if (existingRole.privilegeRank >= effectivePrivilegeRank) return false
                 val samePersonByName = existingEmployee.fullName.trim().equals(operatorName.trim(), ignoreCase = true)
                 val actorDigits = actorPhone.filter { it.isDigit() }
                 val empDigits = existingEmployee.phone.filter { it.isDigit() }
@@ -861,7 +904,10 @@ object RoleSessionResolver {
         employees: List<EmployeeRecord>,
         rolePermissionsMap: Map<WorkspaceRole, Set<AccessPermission>> = WorkspaceRole.entries.associateWith {
             RolePermissionMatrix.defaultPermissionsFor(it)
-        }
+        },
+        managerPolicies: List<ManagerAccessPolicy> = emptyList(),
+        agentDelegations: List<AgentDelegation> = emptyList(),
+        nowMillis: Long = System.currentTimeMillis()
     ): ActiveRoleSession {
         val cleanEmail = userEmail.trim().lowercase()
         val effectivePhone = userPhone.ifBlank {
@@ -901,12 +947,6 @@ object RoleSessionResolver {
             WorkspaceRole.DIRECTEUR
         }
 
-        val fallbackAgency = company?.agencies?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "Agence Principale"
-        val resolvedAgency = when (resolvedRole) {
-            WorkspaceRole.DIRECTEUR -> null
-            else -> matchedEmployee?.agencyName?.takeIf { it.isNotBlank() } ?: fallbackAgency
-        }
-
         val resolvedOperatorName = when {
             isPlatformSuperAdmin && cleanName.isNotBlank() -> "$cleanName (Super-Admin)"
             isPlatformSuperAdmin -> "Super-Admin · Gestion Pro Africa"
@@ -917,10 +957,88 @@ object RoleSessionResolver {
             else -> resolvedRole.labelFr
         }
 
+        val matchedPolicy = if (!isPlatformSuperAdmin && resolvedRole != WorkspaceRole.DIRECTEUR) {
+            managerPolicies.firstOrNull { pol ->
+                (matchedEmployee != null && matchedEmployee.id.isNotBlank() && pol.employeeId == matchedEmployee.id) ||
+                    pol.employeeName.trim().equals(resolvedOperatorName.trim(), ignoreCase = true)
+            }
+        } else {
+            null
+        }
+
+        val activeDelegations = if (!isPlatformSuperAdmin && resolvedRole != WorkspaceRole.DIRECTEUR) {
+            agentDelegations.filter { del ->
+                del.active && !del.isExpiredAt(nowMillis) && (
+                    (matchedEmployee != null && matchedEmployee.id.isNotBlank() && del.delegateEmployeeId == matchedEmployee.id) ||
+                        del.delegateName.trim().equals(resolvedOperatorName.trim(), ignoreCase = true)
+                    )
+            }
+        } else {
+            emptyList()
+        }
+
+        val fallbackAgency = company?.agencies?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "Agence Principale"
+        val resolvedAgency = when {
+            resolvedRole == WorkspaceRole.DIRECTEUR -> null
+            else -> {
+                val staffAgency = matchedEmployee?.agencyName?.takeIf { it.isNotBlank() }
+                val policyAgencies = matchedPolicy?.allowedAgencies?.filter { it.isNotBlank() }.orEmpty()
+                val delegationAgencies = activeDelegations.flatMap { it.allowedAgencies }.filter { it.isNotBlank() }
+                when {
+                    policyAgencies.isNotEmpty() -> {
+                        if (staffAgency != null && policyAgencies.any { it.equals(staffAgency, ignoreCase = true) }) {
+                            staffAgency
+                        } else {
+                            policyAgencies.first()
+                        }
+                    }
+                    staffAgency != null -> staffAgency
+                    delegationAgencies.isNotEmpty() -> delegationAgencies.first()
+                    else -> fallbackAgency
+                }
+            }
+        }
+
         val perms = if (isPlatformSuperAdmin) {
             AccessPermission.entries.toSet()
+        } else if (resolvedRole == WorkspaceRole.DIRECTEUR) {
+            rolePermissionsMap[WorkspaceRole.DIRECTEUR] ?: RolePermissionMatrix.defaultPermissionsFor(WorkspaceRole.DIRECTEUR)
+        } else if (matchedPolicy != null && !matchedPolicy.active) {
+            emptySet()
         } else {
-            rolePermissionsMap[resolvedRole] ?: RolePermissionMatrix.defaultPermissionsFor(resolvedRole)
+            val basePerms = if (matchedPolicy != null) {
+                val profile = ManagerPermissionProfile.fromRaw(matchedPolicy.profileCode)
+                val profileSet = if (profile == ManagerPermissionProfile.PERSONNALISE) {
+                    rolePermissionsMap[resolvedRole] ?: RolePermissionMatrix.defaultPermissionsFor(resolvedRole)
+                } else {
+                    profile.defaultPermissions
+                }
+                profileSet.toMutableSet().apply {
+                    matchedPolicy.grantedPermissions.mapNotNull { code ->
+                        AccessPermission.entries.firstOrNull { it.name == code.trim() }
+                    }.forEach { add(it) }
+                    if (matchedPolicy.allowCashRegisterClose) {
+                        add(AccessPermission.MANAGE_CASH_REGISTER_Z)
+                    }
+                    matchedPolicy.deniedPermissions.mapNotNull { code ->
+                        AccessPermission.entries.firstOrNull { it.name == code.trim() }
+                    }.forEach { remove(it) }
+                }
+            } else {
+                (rolePermissionsMap[resolvedRole] ?: RolePermissionMatrix.defaultPermissionsFor(resolvedRole)).toMutableSet()
+            }
+
+            activeDelegations.forEach { del ->
+                del.effectiveDelegatedCodes().mapNotNull { code ->
+                    AtomicPermissionRegistry.byCode[code]?.linkedPrivilege
+                }.forEach { basePerms.add(it) }
+                del.deniedAtomicCodes.mapNotNull { code ->
+                    AtomicPermissionRegistry.byCode[code]?.linkedPrivilege
+                }.forEach { basePerms.remove(it) }
+            }
+
+            basePerms.removeAll(AuthorizationEngine.nonDelegablePermissions)
+            basePerms.toSet()
         }
 
         return ActiveRoleSession(

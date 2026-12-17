@@ -538,6 +538,105 @@ class PressingRepository(
         }
     }
 
+    suspend fun appendOrderObservationNote(
+        userId: String,
+        order: PressingOrder,
+        noteText: String
+    ): Result<Unit> {
+        val path = "users/$userId/orders/${order.id}"
+        return try {
+            requireUserId(userId)
+            require(order.id.isNotBlank())
+            val safeNote = noteText.trim().take(200)
+            val entryText = "${nowFormatted()} · $safeNote".take(160)
+            val newHistory = (order.statusHistory + entryText).takeLast(30)
+            val mergedObs = listOf(order.observations.trim(), safeNote)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+                .take(500)
+            userDoc(userId).collection("orders").document(order.id).update(
+                mapOf(
+                    "observations" to mergedObs,
+                    "statusHistory" to newHistory,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun cancelOrderReconciled(
+        userId: String,
+        order: PressingOrder,
+        actorName: String,
+        reason: String,
+        activeBookings: List<DeliveryBooking> = emptyList()
+    ): Result<Unit> {
+        val path = "users/$userId/orders/${order.id}"
+        return try {
+            requireUserId(userId)
+            require(order.id.isNotBlank())
+            require(order.orderStatusEnum() != OrderStatus.CANCELLED) {
+                "Cette commande est déjà annulée."
+            }
+            val safeReason = reason.trim().ifBlank { "Annulation validée" }.take(200)
+            val safeActor = actorName.trim().ifBlank { "Opérateur" }.take(60)
+            val entryText = "${nowFormatted()} · Annulée ($safeActor) : $safeReason".take(160)
+            val newHistory = (order.statusHistory + entryText).takeLast(30)
+
+            userDoc(userId).collection("orders").document(order.id).update(
+                mapOf(
+                    "status" to OrderStatus.CANCELLED.name,
+                    "qualityChecked" to false,
+                    "observations" to "Annulée : $safeReason".take(500),
+                    "statusHistory" to newHistory,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            // Reconcile unpaid customer credit balance
+            if (order.clientId.isNotBlank() && order.remainingAmount > 0L) {
+                val clientRef = userDoc(userId).collection("clients").document(order.clientId)
+                val clientSnap = clientRef.get().await()
+                if (clientSnap.exists()) {
+                    val currentBalance = clientSnap.getLong("balanceDue") ?: 0L
+                    clientRef.update(
+                        mapOf(
+                            "balanceDue" to (currentBalance - order.remainingAmount).coerceAtLeast(0L),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+
+            // Free any scheduled or active delivery slot booking linked to this order
+            val linkedBookings = activeBookings.filter { booking ->
+                booking.orderNumber.equals(order.orderNumber, ignoreCase = true) &&
+                    booking.statusEnum() in listOf(DeliveryBookingStatus.SCHEDULED, DeliveryBookingStatus.IN_TRANSIT)
+            }
+            linkedBookings.forEach { booking ->
+                updateDeliveryBookingStatus(
+                    userId = userId,
+                    bookingId = booking.id,
+                    slotId = booking.slotId,
+                    newStatus = DeliveryBookingStatus.CANCELLED
+                )
+            }
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun updateGarmentWorkshopStatus(
         userId: String,
         order: PressingOrder,
@@ -1041,15 +1140,33 @@ class PressingRepository(
         return try {
             requireUserId(userId)
             require(requestId.isNotBlank())
-            userDoc(userId).collection("approval_requests").document(requestId).update(
-                mapOf(
-                    "status" to newStatus.name,
-                    "reviewedBy" to reviewedBy.trim().take(100),
-                    "reviewNote" to reviewNote.trim().take(240),
-                    "executedAtMillis" to executedAtMillis,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val docRef = userDoc(userId).collection("approval_requests").document(requestId)
+            val nowMs = System.currentTimeMillis()
+            db.runTransaction { tx ->
+                val snap = tx.get(docRef)
+                if (!snap.exists()) {
+                    throw IllegalStateException("Demande d'approbation introuvable.")
+                }
+                val currentStatus = snap.getString("status").orEmpty()
+                val alreadyExecutedAt = snap.getLong("executedAtMillis") ?: 0L
+                val expiresAt = snap.getLong("expiresAtMillis") ?: 0L
+                if (currentStatus != ApprovalStatus.PENDING.name || alreadyExecutedAt > 0L) {
+                    throw IllegalStateException("Cette demande a déjà été traitée (exécution unique garantie).")
+                }
+                if (expiresAt in 1L..nowMs) {
+                    throw IllegalStateException("Cette demande de validation a expiré.")
+                }
+                tx.update(
+                    docRef,
+                    mapOf(
+                        "status" to newStatus.name,
+                        "reviewedBy" to reviewedBy.trim().take(100),
+                        "reviewNote" to reviewNote.trim().take(240),
+                        "executedAtMillis" to executedAtMillis,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

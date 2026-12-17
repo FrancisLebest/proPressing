@@ -1,5 +1,12 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -39,10 +46,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -51,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -93,36 +103,108 @@ import com.example.ui.theme.VioletAccent
 @Composable
 fun GestionProAfricaEmblem(
     size: Dp = 44.dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    animated: Boolean = false
 ) {
+    val emblemTransition = if (animated) rememberInfiniteTransition(label = "emblem_motion") else null
+    val pulseScale = emblemTransition?.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1250, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "emblem_pulse"
+    )?.value ?: 1f
+
     Image(
         painter = painterResource(id = R.drawable.logo_gpa_emblem_official),
         contentDescription = "Emblème officiel GESTION PRO AFRICA",
         contentScale = ContentScale.Fit,
-        modifier = modifier.size(size)
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = pulseScale
+                scaleY = pulseScale
+            }
     )
 }
 
 /**
  * Full official GESTION PRO AFRICA — Pressing Pro logo presented on a crisp pure-white card
- * with optional gold framing so dark Midnight Navy typography and golden accents retain 100% contrast.
+ * with optional gold framing and continuous light-sheen/breathing motion when [animated] is true.
  */
 @Composable
 fun GestionProOfficialLogoCard(
     modifier: Modifier = Modifier,
     maxHeight: Dp = 148.dp,
-    showGoldBorder: Boolean = true
+    showGoldBorder: Boolean = true,
+    animated: Boolean = false
 ) {
+    val cardTransition = if (animated) rememberInfiniteTransition(label = "logo_card_motion") else null
+    val shimmerProgress = cardTransition?.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "logo_shimmer_sweep"
+    )?.value ?: -1f
+    val borderGlowAlpha = cardTransition?.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1300, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logo_border_glow"
+    )?.value ?: 0.78f
+    val logoBreathScale = cardTransition?.animateFloat(
+        initialValue = 0.98f,
+        targetValue = 1.025f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logo_breath_scale"
+    )?.value ?: 1f
+
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(22.dp),
         color = Color.White,
-        shadowElevation = 6.dp,
-        border = if (showGoldBorder) BorderStroke(1.5.dp, AfricaGold.copy(alpha = 0.78f)) else null
+        shadowElevation = if (animated) 10.dp else 6.dp,
+        border = if (showGoldBorder) {
+            BorderStroke(
+                width = if (animated) 2.dp else 1.5.dp,
+                color = AfricaGold.copy(alpha = borderGlowAlpha)
+            )
+        } else null
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .drawWithContent {
+                    drawContent()
+                    if (animated && shimmerProgress > -0.35f) {
+                        val bandWidth = size.width * 0.36f
+                        val startX = shimmerProgress * (size.width + bandWidth) - bandWidth
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    AfricaGoldBright.copy(alpha = 0.16f),
+                                    Color.White.copy(alpha = 0.38f),
+                                    AfricaGold.copy(alpha = 0.14f),
+                                    Color.Transparent
+                                ),
+                                start = Offset(startX, 0f),
+                                end = Offset(startX + bandWidth, size.height)
+                            )
+                        )
+                    }
+                }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -133,6 +215,10 @@ fun GestionProOfficialLogoCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxHeight)
+                    .graphicsLayer {
+                        scaleX = logoBreathScale
+                        scaleY = logoBreathScale
+                    }
             )
         }
     }
@@ -405,15 +491,20 @@ fun KpiMetricCard(
 @Composable
 fun RoleBadgeChip(
     role: WorkspaceRole,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSuperAdmin: Boolean = false
 ) {
-    val (bg, fg) = when (role) {
-        WorkspaceRole.DIRECTEUR -> SoftBlueContainer to RoyalBlue
-        WorkspaceRole.GERANT_AGENCE -> Color(0xFFEDE9FE) to VioletAccent
-        WorkspaceRole.CAISSIER -> EmeraldContainer to Color(0xFF047857)
-        WorkspaceRole.OPERATEUR -> AmberContainer to Color(0xFFB45309)
-        WorkspaceRole.CONTROLE_QUALITE -> Color(0xFFE0F2FE) to Color(0xFF0369A1)
-        WorkspaceRole.LIVREUR -> CrimsonContainer to CrimsonDanger
+    val (bg, fg) = if (isSuperAdmin) {
+        AfricaGold to MidnightNavy
+    } else {
+        when (role) {
+            WorkspaceRole.DIRECTEUR -> SoftBlueContainer to RoyalBlue
+            WorkspaceRole.GERANT_AGENCE -> Color(0xFFEDE9FE) to VioletAccent
+            WorkspaceRole.CAISSIER -> EmeraldContainer to Color(0xFF047857)
+            WorkspaceRole.OPERATEUR -> AmberContainer to Color(0xFFB45309)
+            WorkspaceRole.CONTROLE_QUALITE -> Color(0xFFE0F2FE) to Color(0xFF0369A1)
+            WorkspaceRole.LIVREUR -> CrimsonContainer to CrimsonDanger
+        }
     }
     Surface(
         shape = RoundedCornerShape(50),
@@ -432,7 +523,7 @@ fun RoleBadgeChip(
                 modifier = Modifier.size(13.dp)
             )
             Text(
-                text = role.labelFr,
+                text = if (isSuperAdmin) "Super-Admin Plateforme" else role.labelFr,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = fg,
@@ -489,7 +580,7 @@ fun RestrictedAccessCard(
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
-                RoleBadgeChip(role = session.role)
+                RoleBadgeChip(role = session.role, isSuperAdmin = session.isSuperAdmin)
                 Text(
                     text = if (requiredPermission != null) {
                         "Ce module nécessite le privilège « ${requiredPermission.labelFr} ». Vos données restent strictement isolées au périmètre : ${session.scopeLabel()}."

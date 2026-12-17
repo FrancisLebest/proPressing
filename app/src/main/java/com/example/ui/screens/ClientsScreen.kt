@@ -161,24 +161,26 @@ fun ClientsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
                             text = "Clients & Fidélité (${clients.size})",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MidnightNavy
+                            color = MidnightNavy,
+                            softWrap = true
                         )
                         Text(
                             text = activeSession.scopeLabel(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = RoyalBlue
+                            color = RoyalBlue,
+                            softWrap = true
                         )
                     }
-                    RoleBadgeChip(role = activeSession.role)
+                    RoleBadgeChip(role = activeSession.role, isSuperAdmin = activeSession.isSuperAdmin)
                 }
             }
 
@@ -230,13 +232,15 @@ fun ClientsScreen(
                 FilterChip(
                     selected = selectedCategory == "ALL",
                     onClick = { selectedCategory = "ALL" },
-                    label = { Text("Tous (${clients.size})") }
+                    label = { Text("Tous (${clients.size})") },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
                 ClientCategory.entries.forEach { cat ->
                     FilterChip(
                         selected = selectedCategory == cat.name,
                         onClick = { selectedCategory = cat.name },
-                        label = { Text(cat.labelFr) }
+                        label = { Text(cat.labelFr) },
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
             }
@@ -297,11 +301,18 @@ fun ClientsScreen(
                                             color = if (client.category == "VIP") MidnightNavy else RoyalBlue
                                         )
                                     }
-                                    Column {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(client.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                client.fullName,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                softWrap = true
+                                            )
                                             if (client.category == "VIP") {
-                                                Spacer(Modifier.width(6.dp))
                                                 Surface(shape = RoundedCornerShape(50), color = AfricaGold) {
                                                     Row(
                                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -317,10 +328,12 @@ fun ClientsScreen(
                                         Text(
                                             "${client.phone} · ${client.address.ifBlank { "Adresse non renseignée" }}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            softWrap = true
                                         )
                                     }
                                 }
+                                Spacer(Modifier.width(8.dp))
                                 Surface(shape = RoundedCornerShape(50), color = PastelBlueTint) {
                                     Text(
                                         ClientCategory.fromRaw(client.category).labelFr,
@@ -331,10 +344,10 @@ fun ClientsScreen(
                                     )
                                 }
                             }
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text("Fidélité : ${client.loyaltyPoints} pts · Remise ${client.discountPercent.toInt()}%", style = MaterialTheme.typography.labelMedium, color = EmeraldSuccess)
                                 if (showFinancials && client.balanceDue > 0L) {
@@ -346,7 +359,11 @@ fun ClientsScreen(
                                     )
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 OutlinedButton(
                                     onClick = {
                                         openWhatsAppIntent(
@@ -355,17 +372,18 @@ fun ClientsScreen(
                                             "Bonjour ${client.fullName}, ici ${company.companyName}."
                                         )
                                     },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) { Text("WhatsApp", style = MaterialTheme.typography.labelMedium) }
                                 OutlinedButton(
                                     onClick = { openMapIntent(context, client.latitude, client.longitude, client.fullName) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Icon(Icons.Rounded.LocationOn, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("Carte", style = MaterialTheme.typography.labelMedium)
                                 }
-                                Spacer(Modifier.weight(1f))
                                 if (canDeleteClients) {
                                     IconButton(onClick = { onDeleteClient(client.id) }) {
                                         Icon(Icons.Rounded.Delete, contentDescription = "Supprimer client", tint = CrimsonDanger)
@@ -436,19 +454,31 @@ fun ClientsScreen(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(onClick = { dialPhoneIntent(context, client.phone) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
-                            Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(14.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedButton(
+                            onClick = { dialPhoneIntent(context, client.phone) },
+                            modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Appeler", style = MaterialTheme.typography.labelSmall)
+                            Text("Appeler", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = { openWhatsAppIntent(context, client.whatsapp.ifBlank { client.phone }, "Bonjour ${client.fullName}, ici ${company.companyName}.") },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(4.dp)
-                        ) { Text("WhatsApp", style = MaterialTheme.typography.labelSmall) }
-                        OutlinedButton(onClick = { openMapIntent(context, client.latitude, client.longitude, client.fullName) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
-                            Text("GPS", style = MaterialTheme.typography.labelSmall)
+                            modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) { Text("WhatsApp", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                        OutlinedButton(
+                            onClick = { openMapIntent(context, client.latitude, client.longitude, client.fullName) },
+                            modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text("GPS", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
 
@@ -551,22 +581,27 @@ private fun ClientEditorDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Nom complet *") }, singleLine = true)
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Téléphone principal *") }, singleLine = true)
-                OutlinedTextField(value = whatsapp, onValueChange = { whatsapp = it }, label = { Text("WhatsApp") }, singleLine = true)
-                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true)
+                OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Nom complet *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Téléphone principal *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = whatsapp, onValueChange = { whatsapp = it }, label = { Text("WhatsApp") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ClientCategory.entries.forEach { cat ->
-                        FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat.labelFr) })
+                        FilterChip(
+                            selected = category == cat,
+                            onClick = { category = cat },
+                            label = { Text(cat.labelFr) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
                     }
                 }
-                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Adresse / Quartier") }, singleLine = true)
+                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Adresse / Quartier") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(
                     onClick = {
                         val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                         if (hasPerm) captureGps() else permLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.Rounded.GpsFixed, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -578,10 +613,11 @@ private fun ClientEditorDialog(
                     onValueChange = { discountStr = it.filter { c -> c.isDigit() } },
                     label = { Text("Remise fidélité (%)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(value = preferences, onValueChange = { preferences = it }, label = { Text("Préférences lavage / repassage") }, singleLine = true)
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes internes") }, minLines = 2)
+                OutlinedTextField(value = preferences, onValueChange = { preferences = it }, label = { Text("Préférences lavage / repassage") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes internes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -609,9 +645,10 @@ private fun ClientEditorDialog(
                         )
                     }
                 },
-                enabled = fullName.isNotBlank() && phone.isNotBlank()
+                enabled = fullName.isNotBlank() && phone.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) { Text("Enregistrer") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } }
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Annuler") } }
     )
 }

@@ -80,6 +80,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -113,10 +114,13 @@ import com.example.data.DefaultCatalogTemplates
 import com.example.data.DeliverySlot
 import com.example.data.DeliverySlotAvailability
 import com.example.data.EmployeeRecord
+import com.example.data.ManagerAccessPolicy
 import com.example.data.OrderGarmentItem
 import com.example.data.OrderPriority
 import com.example.data.PaymentMethod
 import com.example.data.ServiceItem
+import com.example.data.SupplementaryServiceCatalog
+import com.example.data.WorkspaceRole
 import com.example.ui.components.MockupStepIndicator
 import com.example.ui.components.QrBarcodeScannerDialog
 import com.example.ui.theme.AfricaGold
@@ -127,6 +131,8 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.MidnightNavy
 import com.example.ui.theme.PastelBlueBorder
 import com.example.ui.theme.PastelBlueTint
+import com.example.ui.theme.PastelGreenBorder
+import com.example.ui.theme.PastelGreenTint
 import com.example.ui.theme.RoyalBlue
 import com.example.ui.theme.SoftBlueContainer
 import com.example.ui.viewmodel.GarmentVisionState
@@ -142,8 +148,9 @@ fun NewOrderScreen(
     isBusy: Boolean,
     garmentVisionState: GarmentVisionState,
     activeSession: ActiveRoleSession = ActiveRoleSession(),
+    activeManagerPolicy: ManagerAccessPolicy? = null,
     deliverySlots: List<DeliverySlot> = emptyList(),
-    onBookSelectedSlot: (DeliverySlot, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onRequestExceptionalDiscount: (orderNumber: String, discountAmount: Long, ceilingPercent: Long, reason: String) -> Unit = { _, _, _, _ -> },
     onAnalyzeGarmentPhoto: (Bitmap) -> Unit,
     onResetVision: () -> Unit,
     onQuickAddClient: (ClientRecord, (String) -> Unit) -> Unit,
@@ -167,7 +174,8 @@ fun NewOrderScreen(
         assignedEmployee: String,
         clientSignatureName: String,
         observations: String,
-        dueDateMillis: Long
+        dueDateMillis: Long,
+        selectedDeliverySlot: DeliverySlot?
     ) -> Unit,
     onBack: () -> Unit
 ) {
@@ -216,8 +224,9 @@ fun NewOrderScreen(
         if (!isBusy) isSubmittingOrder = false
     }
 
-    // Garments list & exhaustive pressing catalog
+    // Garments list, supplementary services & exhaustive pressing catalog
     val garments = remember { mutableStateListOf<OrderGarmentItem>() }
+    val supplementaryQuantities = remember { mutableStateMapOf<String, Long>() }
     var showAddGarmentDialog by remember { mutableStateOf(false) }
     var prefilledBarcodeForDialog by remember { mutableStateOf<String?>(null) }
 
@@ -303,16 +312,28 @@ fun NewOrderScreen(
         }
     }
 
-    // Pricing Engine
-    val subtotal = garments.sumOf { it.quantity * it.unitPrice }
+    // Pricing Engine (garments + supplementary services beyond Lavage & Repassage)
+    val garmentsSubtotal = garments.sumOf { it.quantity * it.unitPrice }
+    val supplementarySubtotal = SupplementaryServiceCatalog.computeTotal(supplementaryQuantities)
+    val supplementaryCount = SupplementaryServiceCatalog.selectedCount(supplementaryQuantities)
+    val subtotal = garmentsSubtotal + supplementarySubtotal
     val expressFee = if (priority == OrderPriority.EXPRESS) {
         (subtotal * company.expressSurchargePercent / 100.0).toLong()
     } else 0L
-    val isCashierCapped = activeSession.role == com.example.data.WorkspaceRole.CAISSIER
-    val maxAllowedDiscount = if (isCashierCapped) company.maxCashierDiscountPercent.coerceIn(0.0, 100.0) else 100.0
+    val isDirector = activeSession.role == WorkspaceRole.DIRECTEUR
+    val canApplyDiscount = isDirector || activeSession.has(com.example.data.AccessPermission.APPLY_STANDARD_DISCOUNT)
+    val maxAllowedDiscount = when {
+        isDirector -> 100.0
+        !canApplyDiscount -> 0.0
+        activeManagerPolicy != null -> activeManagerPolicy.maxDiscountPercent.toDouble().coerceIn(0.0, 100.0)
+        activeSession.role == WorkspaceRole.CAISSIER -> company.maxCashierDiscountPercent.coerceIn(0.0, 100.0)
+        else -> company.maxCashierDiscountPercent.coerceIn(0.0, 100.0)
+    }
+    val isDiscountCapped = !isDirector
     val rawDiscountPct = discountPercentStr.toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
     val discountPct = rawDiscountPct.coerceAtMost(maxAllowedDiscount)
-    val discountExceededCap = isCashierCapped && rawDiscountPct > maxAllowedDiscount
+    val discountExceededCap = isDiscountCapped && rawDiscountPct > maxAllowedDiscount
+    val requestedDiscountAmountFcfa = (subtotal * rawDiscountPct / 100.0).toLong()
     val discountAmount = (subtotal * discountPct / 100.0).toLong()
     val deliveryFee = if (deliveryRequested) (deliveryFeeStr.toLongOrNull() ?: 0L) else 0L
     val taxableBase = (subtotal - discountAmount + expressFee + deliveryFee).coerceAtLeast(0L)
@@ -323,6 +344,14 @@ fun NewOrderScreen(
         "PARTIAL" -> (partialAmountStr.toLongOrNull() ?: 0L).coerceIn(0L, totalAmount)
         else -> 0L
     }
+    val remainingToCredit = (totalAmount - paidAmount).coerceAtLeast(0L)
+    val selectedClientRecord = remember(clients, selectedClientId) {
+        clients.firstOrNull { it.id == selectedClientId }
+    }
+    val deferredBlockedByPolicy = !isDirector && remainingToCredit > 0L && activeManagerPolicy != null && !activeManagerPolicy.allowDeferredPayment
+    val creditLimitExceeded = !isDirector && remainingToCredit > 0L && selectedClientRecord != null &&
+        selectedClientRecord.creditLimit > 0L &&
+        (selectedClientRecord.balanceDue + remainingToCredit) > selectedClientRecord.creditLimit
     val delayHours = when (priority) {
         OrderPriority.EXPRESS -> company.expressDelayHours
         OrderPriority.ECONOMY -> company.standardDelayHours + 24L
@@ -358,90 +387,75 @@ fun NewOrderScreen(
             )
         },
         bottomBar = {
+            val triggerSubmit: () -> Unit = {
+                if (!isBusy && !isSubmittingOrder) {
+                    when {
+                        clientName.isBlank() -> formError = "Sélectionnez ou saisissez le nom du client."
+                        garments.isEmpty() -> formError = "Ajoutez au moins un vêtement à la commande."
+                        deferredBlockedByPolicy -> formError = "Paiement différé non autorisé par votre profil. Encaissez 100 % ou contactez l'Admin."
+                        creditLimitExceeded -> formError = "Plafond crédit client dépassé (${formatMoney((selectedClientRecord?.balanceDue ?: 0L) + remainingToCredit, currency)} > ${formatMoney(selectedClientRecord?.creditLimit ?: 0L, currency)})."
+                        !termsAccepted -> formError = "Le client doit valider les conditions de dépôt."
+                        else -> {
+                            formError = null
+                            isSubmittingOrder = true
+                            val chosenSlot = if (deliveryRequested) {
+                                DeliverySlotAvailability
+                                    .availableSlots(deliverySlots, activeSession.isolatedAgency ?: selectedAgency)
+                                    .firstOrNull { it.id == selectedDeliverySlotId }
+                            } else {
+                                null
+                            }
+                            val extrasNote = SupplementaryServiceCatalog.formatObservationsNote(supplementaryQuantities)
+                            val slotNote = chosenSlot?.let {
+                                "Créneau livraison : ${it.dateIso} (${it.timeRangeLabel})"
+                            }.orEmpty()
+                            val effectiveObs = listOf(observations.trim(), extrasNote, slotNote)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · ")
+                            val supplementaryItems = SupplementaryServiceCatalog.toOrderGarmentItems(supplementaryQuantities)
+                            val allSubmittedItems = (garments.toList() + supplementaryItems).take(50)
+
+                            onSubmitOrder(
+                                orderNumber,
+                                activeSession.isolatedAgency ?: selectedAgency,
+                                selectedClientId,
+                                clientName,
+                                clientPhone,
+                                clientAddress,
+                                priority,
+                                allSubmittedItems,
+                                discountAmount,
+                                expressFee,
+                                deliveryFee,
+                                taxAmount,
+                                paidAmount,
+                                paymentMethod,
+                                deliveryRequested,
+                                chosenSlot?.zone ?: deliveryZone,
+                                assignedEmployee,
+                                clientSignatureName.ifBlank { clientName },
+                                effectiveObs,
+                                dueDateMillis,
+                                chosenSlot
+                            )
+                        }
+                    }
+                }
+            }
             Surface(shadowElevation = 10.dp, color = MaterialTheme.colorScheme.surface) {
-                Column(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Total à payer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                formatMoney(totalAmount, currency),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = RoyalBlue,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
+                    val stackCompact = maxWidth < 360.dp
+                    val submitBtn: @Composable (Modifier) -> Unit = { mod ->
                         Button(
-                            onClick = {
-                                if (isBusy || isSubmittingOrder) return@Button
-                                when {
-                                    clientName.isBlank() -> formError = "Sélectionnez ou saisissez le nom du client."
-                                    garments.isEmpty() -> formError = "Ajoutez au moins un vêtement à la commande."
-                                    !termsAccepted -> formError = "Le client doit valider les conditions de dépôt."
-                                    else -> {
-                                        formError = null
-                                        isSubmittingOrder = true
-                                        val chosenSlot = if (deliveryRequested) {
-                                            DeliverySlotAvailability
-                                                .availableSlots(deliverySlots, activeSession.isolatedAgency ?: selectedAgency)
-                                                .firstOrNull { it.id == selectedDeliverySlotId }
-                                        } else {
-                                            null
-                                        }
-                                        val effectiveObs = if (chosenSlot != null) {
-                                            val slotNote = "Créneau livraison : ${chosenSlot.dateIso} (${chosenSlot.timeRangeLabel})"
-                                            if (observations.isBlank()) slotNote else "$observations · $slotNote"
-                                        } else {
-                                            observations
-                                        }
-                                        if (chosenSlot != null) {
-                                            onBookSelectedSlot(
-                                                chosenSlot,
-                                                orderNumber,
-                                                clientName,
-                                                clientPhone,
-                                                clientAddress.ifBlank { deliveryZone.ifBlank { company.commune } }
-                                            )
-                                        }
-                                        onSubmitOrder(
-                                            orderNumber,
-                                            activeSession.isolatedAgency ?: selectedAgency,
-                                            selectedClientId,
-                                            clientName,
-                                            clientPhone,
-                                            clientAddress,
-                                            priority,
-                                            garments.toList(),
-                                            discountAmount,
-                                            expressFee,
-                                            deliveryFee,
-                                            taxAmount,
-                                            paidAmount,
-                                            paymentMethod,
-                                            deliveryRequested,
-                                            chosenSlot?.zone ?: deliveryZone,
-                                            assignedEmployee,
-                                            clientSignatureName.ifBlank { clientName },
-                                            effectiveObs,
-                                            dueDateMillis
-                                        )
-                                    }
-                                }
-                            },
+                            onClick = triggerSubmit,
                             enabled = !isBusy && !isSubmittingOrder,
-                            modifier = Modifier
+                            modifier = mod
                                 .heightIn(min = 48.dp)
                                 .testTag("submit_order_button"),
                             shape = RoundedCornerShape(14.dp),
@@ -460,6 +474,49 @@ fun NewOrderScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text("Enregistrer", fontWeight = FontWeight.Bold, maxLines = 1)
                             }
+                        }
+                    }
+                    if (stackCompact) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Total à payer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    formatMoney(totalAmount, currency),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = RoyalBlue,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            submitBtn(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Total à payer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    formatMoney(totalAmount, currency),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = RoyalBlue,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            submitBtn(Modifier)
                         }
                     }
                 }
@@ -1110,7 +1167,9 @@ fun NewOrderScreen(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = PastelBlueTint,
                                                 border = BorderStroke(1.dp, PastelBlueBorder),
-                                                modifier = Modifier.testTag("garment_qr_badge_$idx")
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("garment_qr_badge_$idx")
                                             ) {
                                                 Row(
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1349,6 +1408,171 @@ fun NewOrderScreen(
                     }
                 }
             }
+
+                        // Section 2b: Supplementary Services (beyond standard Lavage & Repassage)
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("supplementary_services_section"),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, PastelBlueBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)) {
+                                        Text(
+                                            text = "2b. Services supplémentaires",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MidnightNavy
+                                        )
+                                        Text(
+                                            text = "Proposés en plus du Lavage & Repassage standard",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            softWrap = true
+                                        )
+                                    }
+                                    if (supplementaryCount > 0) {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = EmeraldContainer
+                                        ) {
+                                            Text(
+                                                text = "$supplementaryCount option(s) · +${formatMoney(supplementarySubtotal, currency)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF047857),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                SupplementaryServiceCatalog.defaultOptions.forEach { option ->
+                                    val qty = supplementaryQuantities[option.id] ?: 0L
+                                    val selected = qty > 0L
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (selected) PastelGreenTint else PastelBlueTint.copy(alpha = 0.5f),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (selected) PastelGreenBorder else MaterialTheme.colorScheme.outlineVariant
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("supplementary_card_${option.id}")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Checkbox(
+                                                    checked = selected,
+                                                    onCheckedChange = { checked ->
+                                                        if (checked) {
+                                                            supplementaryQuantities[option.id] = garments.sumOf { it.quantity }.coerceAtLeast(1L)
+                                                        } else {
+                                                            supplementaryQuantities.remove(option.id)
+                                                        }
+                                                    },
+                                                    modifier = Modifier
+                                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                                        .testTag("supplementary_toggle_${option.id}")
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = option.name,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MidnightNavy,
+                                                        softWrap = true
+                                                    )
+                                                    Text(
+                                                        text = option.description,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        softWrap = true
+                                                    )
+                                                }
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = SoftBlueContainer
+                                                ) {
+                                                    Text(
+                                                        text = "+${formatMoney(option.unitPriceFcfa, currency)}",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = RoyalBlue,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                            }
+                                            if (selected) {
+                                                FlowRow(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        IconButton(
+                                                            onClick = {
+                                                                if (qty > 1L) supplementaryQuantities[option.id] = qty - 1L
+                                                                else supplementaryQuantities.remove(option.id)
+                                                            },
+                                                            modifier = Modifier
+                                                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                                                .testTag("supplementary_minus_${option.id}")
+                                                        ) {
+                                                            Icon(Icons.Rounded.Remove, contentDescription = "Diminuer ${option.name}", modifier = Modifier.size(18.dp))
+                                                        }
+                                                        Text(
+                                                            text = "$qty",
+                                                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFamily),
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = MidnightNavy,
+                                                            modifier = Modifier.padding(horizontal = 8.dp)
+                                                        )
+                                                        IconButton(
+                                                            onClick = {
+                                                                supplementaryQuantities[option.id] = (qty + 1L).coerceAtMost(99L)
+                                                            },
+                                                            modifier = Modifier
+                                                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                                                .testTag("supplementary_plus_${option.id}")
+                                                        ) {
+                                                            Icon(Icons.Rounded.Add, contentDescription = "Augmenter ${option.name}", modifier = Modifier.size(18.dp))
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = "Option : ${formatMoney(qty * option.unitPriceFcfa, currency)}",
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFamily),
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF047857),
+                                                        modifier = Modifier.align(Alignment.CenterVertically)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1499,16 +1723,17 @@ fun NewOrderScreen(
                     OutlinedTextField(
                         value = discountPercentStr,
                         onValueChange = { discountPercentStr = it.filter { c -> c.isDigit() || c == '.' } },
+                        enabled = canApplyDiscount,
                         label = { Text("Remise commerciale (%)") },
-                        supportingText = if (isCashierCapped) {
+                        supportingText = if (isDiscountCapped) {
                             {
                                 Text(
-                                    text = if (discountExceededCap) {
-                                        "Plafond Caissier appliqué : ${maxAllowedDiscount.toInt()}% maximum sans validation Gérant."
-                                    } else {
-                                        "Plafond Caissier autorisé : max ${maxAllowedDiscount.toInt()}% (remise entreprises : ${company.corporateDiscountPercent.toInt()}%)."
+                                    text = when {
+                                        !canApplyDiscount -> "Remise non autorisée pour ce profil."
+                                        discountExceededCap -> "Plafond de votre profil : ${maxAllowedDiscount.toInt()}% maximum sans validation Admin."
+                                        else -> "Plafond autorisé : max ${maxAllowedDiscount.toInt()}% (remise entreprises : ${company.corporateDiscountPercent.toInt()}%)."
                                     },
-                                    color = if (discountExceededCap) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (discountExceededCap || !canApplyDiscount) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                     softWrap = true
                                 )
                             }
@@ -1520,9 +1745,36 @@ fun NewOrderScreen(
                             .heightIn(min = 56.dp),
                         singleLine = true
                     )
+                    if (discountExceededCap && requestedDiscountAmountFcfa > 0L) {
+                        OutlinedButton(
+                            onClick = {
+                                onRequestExceptionalDiscount(
+                                    orderNumber,
+                                    requestedDiscountAmountFcfa,
+                                    maxAllowedDiscount.toLong(),
+                                    "Remise commerciale de ${rawDiscountPct.toInt()}% demandée pour ${clientName.ifBlank { "client" }}"
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("request_exceptional_discount_btn")
+                        ) {
+                            Text(
+                                "Demander validation Admin (${rawDiscountPct.toInt()}% · ${formatMoney(requestedDiscountAmountFcfa, currency)})",
+                                softWrap = true
+                            )
+                        }
+                    }
 
                     HorizontalDivider()
-                    SummaryLine("Nombre d'articles", "${garments.sumOf { it.quantity }}")
+                    SummaryLine("Articles déposés", "${garments.sumOf { it.quantity }} (${formatMoney(garmentsSubtotal, currency)})")
+                    if (supplementaryCount > 0) {
+                        SummaryLine(
+                            "Services supplémentaires ($supplementaryCount)",
+                            "+ ${formatMoney(supplementarySubtotal, currency)}"
+                        )
+                    }
                     SummaryLine("Sous-total", formatMoney(subtotal, currency))
                     if (expressFee > 0) SummaryLine("Supplément Express", "+ ${formatMoney(expressFee, currency)}")
                     if (discountAmount > 0) SummaryLine("Remise", "- ${formatMoney(discountAmount, currency)}")
@@ -1547,13 +1799,16 @@ fun NewOrderScreen(
                                 text = "Total à payer",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MidnightNavy
+                                color = MidnightNavy,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                softWrap = true
                             )
                             Text(
                                 text = formatMoney(totalAmount, currency),
                                 style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMonoFamily),
                                 fontWeight = FontWeight.ExtraBold,
-                                color = RoyalBlue
+                                color = RoyalBlue,
+                                maxLines = 1
                             )
                         }
                     }
@@ -1569,12 +1824,38 @@ fun NewOrderScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("4. Encaissement & Signature client", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val deferredForbidden = !isDirector && activeManagerPolicy != null && !activeManagerPolicy.allowDeferredPayment
                         listOf("PAID" to "Payé intégralement", "PARTIAL" to "Acompte", "UNPAID" to "À payer au retrait").forEach { (k, lbl) ->
+                            val enabledOption = k == "PAID" || !deferredForbidden
                             FilterChip(
                                 selected = paymentModeChoice == k,
+                                enabled = enabledOption,
                                 onClick = { paymentModeChoice = k },
-                                label = { Text(lbl) }
+                                label = { Text(lbl) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            )
+                        }
+                    }
+                    if (deferredBlockedByPolicy || creditLimitExceeded) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (deferredBlockedByPolicy) {
+                                    "Votre profil gestionnaire impose un encaissement intégral au comptoir."
+                                } else {
+                                    "Alerte plafond crédit client : encours total ${formatMoney((selectedClientRecord?.balanceDue ?: 0L) + remainingToCredit, currency)} supérieur à la limite ${formatMoney(selectedClientRecord?.creditLimit ?: 0L, currency)}."
+                                },
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(10.dp),
+                                softWrap = true
                             )
                         }
                     }
@@ -1594,7 +1875,8 @@ fun NewOrderScreen(
                             FilterChip(
                                 selected = paymentMethod == method,
                                 onClick = { paymentMethodName = method.name },
-                                label = { Text(method.labelFr) }
+                                label = { Text(method.labelFr) },
+                                modifier = Modifier.heightIn(min = 48.dp)
                             )
                         }
                     }
@@ -1793,9 +2075,16 @@ fun NewOrderScreen(
 private fun SummaryLine(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            softWrap = true
+        )
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -1950,15 +2239,27 @@ private fun AddGarmentWithPhotoDialog(
                     }
                 }
 
-                OutlinedTextField(value = garmentName, onValueChange = { garmentName = it }, label = { Text("Vêtement *") }, singleLine = true)
-                OutlinedTextField(value = serviceName, onValueChange = { serviceName = it }, label = { Text("Prestation") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = garmentName,
+                    onValueChange = { garmentName = it },
+                    label = { Text("Vêtement *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = serviceName,
+                    onValueChange = { serviceName = it },
+                    label = { Text("Prestation") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = quantityStr,
                         onValueChange = { quantityStr = it.filter { c -> c.isDigit() } },
                         label = { Text("Qté") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(0.6f),
+                        modifier = Modifier.weight(0.75f),
                         singleLine = true
                     )
                     OutlinedTextField(
@@ -1966,11 +2267,11 @@ private fun AddGarmentWithPhotoDialog(
                         onValueChange = { unitPriceStr = it.filter { c -> c.isDigit() } },
                         label = { Text("PU ($currency)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1.25f),
                         singleLine = true
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(value = fabric, onValueChange = { fabric = it }, label = { Text("Tissu") }, modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(value = color, onValueChange = { color = it }, label = { Text("Couleur") }, modifier = Modifier.weight(1f), singleLine = true)
                 }
@@ -1988,7 +2289,8 @@ private fun AddGarmentWithPhotoDialog(
                     value = defects,
                     onValueChange = { defects = it },
                     label = { Text("Taches, déchirures, boutons manquants") },
-                    singleLine = false
+                    singleLine = false,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },

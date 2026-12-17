@@ -1,6 +1,17 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,7 +36,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,20 +46,12 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.PointOfSale
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.SwitchAccount
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -62,10 +64,8 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -82,9 +82,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -107,12 +110,9 @@ import com.example.R
 import com.example.data.AfricanDialCodes
 import com.example.data.AuthInputValidator
 import com.example.data.AuthMethod
-import com.example.data.CountryDialCode
 import com.example.data.PasswordStrengthLevel
-import com.example.ui.components.GestionProBrandHeader
 import com.example.ui.components.GestionProOfficialLogoCard
 import com.example.ui.theme.AfricaGold
-import com.example.ui.theme.AfricaGoldBright
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CrimsonContainer
 import com.example.ui.theme.CrimsonDanger
@@ -122,9 +122,9 @@ import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.MidnightNavy
 import com.example.ui.theme.RoyalBlue
 import com.example.ui.theme.RoyalBlueDark
-import com.example.ui.theme.SoftBlueContainer
 import com.example.ui.viewmodel.AuthUiState
 import com.example.ui.viewmodel.AuthViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(
@@ -144,6 +144,20 @@ fun AuthScreen(
     var showPrivacyDialog by rememberSaveable { mutableStateOf(false) }
     var showSupportDialog by rememberSaveable { mutableStateOf(false) }
 
+    // Entrée animée fluide (logo + carte)
+    val logoAlpha = remember { Animatable(0f) }
+    val logoScale = remember { Animatable(0.84f) }
+    val cardAlpha = remember { Animatable(0f) }
+    val cardOffsetY = remember { Animatable(24f) }
+
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(90L)
+        launch { logoAlpha.animateTo(1f, tween(360, easing = FastOutSlowInEasing)) }
+        launch { logoScale.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow)) }
+        launch { cardAlpha.animateTo(1f, tween(360, delayMillis = 90, easing = FastOutSlowInEasing)) }
+        launch { cardOffsetY.animateTo(0f, tween(380, delayMillis = 90, easing = FastOutSlowInEasing)) }
+    }
+
     val bgBrush = Brush.verticalGradient(
         listOf(MidnightNavy, DeepNavySurface, Color(0xFF0A2463))
     )
@@ -154,6 +168,7 @@ fun AuthScreen(
             .background(bgBrush)
     ) {
         val isWideScreen = maxWidth >= 820.dp
+        val compactPhone = maxWidth < 360.dp || maxHeight < 640.dp
 
         if (isWideScreen) {
             Row(
@@ -161,26 +176,28 @@ fun AuthScreen(
                     .fillMaxSize()
                     .systemBarsPadding()
                     .imePadding()
+                    .padding(horizontal = 28.dp, vertical = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 AuthBrandShowcasePane(
-                    isRegistrationMode = uiState.isRegistrationMode,
                     modifier = Modifier
-                        .weight(1.05f)
+                        .weight(1f)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 28.dp, vertical = 24.dp)
+                        .alpha(logoAlpha.value)
+                        .scale(logoScale.value)
                 )
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                        .verticalScroll(rememberScrollState()),
                     contentAlignment = Alignment.Center
                 ) {
                     AuthActionCard(
                         uiState = uiState,
+                        compact = false,
                         onSelectMethod = { authViewModel.selectMethod(it) },
                         onToggleRegistration = { authViewModel.setRegistrationMode(it) },
                         onGoogleSignIn = { switchAccount ->
@@ -214,106 +231,84 @@ fun AuthScreen(
                         onClearMessages = { authViewModel.clearMessages() },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 500.dp)
+                            .widthIn(max = 480.dp)
+                            .graphicsLayer {
+                                alpha = cardAlpha.value
+                                translationY = cardOffsetY.value
+                            }
                     )
                 }
             }
         } else {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .systemBarsPadding()
                     .imePadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = if (compactPhone) 14.dp else 18.dp, vertical = 16.dp),
+                contentAlignment = Alignment.Center
             ) {
-                // Official GESTION PRO AFRICA — Pressing Pro Brand Logo Card
-                GestionProOfficialLogoCard(
-                    maxHeight = 118.dp,
-                    showGoldBorder = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 520.dp)
-                        .testTag("auth_official_logo")
-                )
-
-                // Main Login / Registration Card
-                AuthActionCard(
-                    uiState = uiState,
-                    onSelectMethod = { authViewModel.selectMethod(it) },
-                    onToggleRegistration = { authViewModel.setRegistrationMode(it) },
-                    onGoogleSignIn = { switchAccount ->
-                        authViewModel.signInWithGoogle(context, credentialManager, switchAccount)
-                    },
-                    onEmailSignIn = { email, password ->
-                        authViewModel.signInWithEmail(email, password)
-                    },
-                    onEmailRegister = { name, email, password, confirm, accepted ->
-                        authViewModel.registerWithEmail(name, email, password, confirm, accepted)
-                    },
-                    onPhoneSignIn = { dial, phone, password ->
-                        authViewModel.signInWithPhone(dial, phone, password)
-                    },
-                    onPhoneRegister = { name, dial, phone, password, confirm, accepted ->
-                        authViewModel.registerWithPhone(name, dial, phone, password, confirm, accepted)
-                    },
-                    onUsernameSignIn = { username, password ->
-                        authViewModel.signInWithUsername(username, password)
-                    },
-                    onUsernameRegister = { name, username, password, confirm, accepted ->
-                        authViewModel.registerWithUsername(name, username, password, confirm, accepted)
-                    },
-                    onForgotPassword = { prefill ->
-                        forgotPasswordEmail = prefill
-                        showForgotPasswordDialog = true
-                    },
-                    onOpenTerms = { showTermsDialog = true },
-                    onOpenPrivacy = { showPrivacyDialog = true },
-                    onOpenSupport = { showSupportDialog = true },
-                    onClearMessages = { authViewModel.clearMessages() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 520.dp)
-                )
-
-                // 3 Mobile Feature Cards (100% visible, scrollable, zero clipping)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 520.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .widthIn(max = 480.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (compactPhone) 12.dp else 16.dp)
                 ) {
-                    Text(
-                        text = "Tout votre pressing dans une seule plateforme",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = AfricaGoldBright,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        softWrap = true,
+                    GestionProOfficialLogoCard(
+                        maxHeight = if (compactPhone) 86.dp else 102.dp,
+                        showGoldBorder = true,
+                        animated = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 2.dp)
+                            .alpha(logoAlpha.value)
+                            .scale(logoScale.value)
+                            .testTag("auth_official_logo")
                     )
-                    AuthMobileFeatureCard(
-                        icon = Icons.Rounded.Checkroom,
-                        title = "Gestion des commandes & QR Code",
-                        subtitle = "Étiquetage atelier, suivi lavage/séchage/repassage et photos"
-                    )
-                    AuthMobileFeatureCard(
-                        icon = Icons.Rounded.People,
-                        title = "Suivi des clients & fidélité VIP",
-                        subtitle = "Historique complet, remises automatiques et alertes clients"
-                    )
-                    AuthMobileFeatureCard(
-                        icon = Icons.Rounded.PointOfSale,
-                        title = "Caisse Mobile Money, SYSCOHADA & Livraisons",
-                        subtitle = "Wave, Orange Money, MTN MoMo, factures, livraisons GPS et rôles isolés"
+
+                    AuthActionCard(
+                        uiState = uiState,
+                        compact = compactPhone,
+                        onSelectMethod = { authViewModel.selectMethod(it) },
+                        onToggleRegistration = { authViewModel.setRegistrationMode(it) },
+                        onGoogleSignIn = { switchAccount ->
+                            authViewModel.signInWithGoogle(context, credentialManager, switchAccount)
+                        },
+                        onEmailSignIn = { email, password ->
+                            authViewModel.signInWithEmail(email, password)
+                        },
+                        onEmailRegister = { name, email, password, confirm, accepted ->
+                            authViewModel.registerWithEmail(name, email, password, confirm, accepted)
+                        },
+                        onPhoneSignIn = { dial, phone, password ->
+                            authViewModel.signInWithPhone(dial, phone, password)
+                        },
+                        onPhoneRegister = { name, dial, phone, password, confirm, accepted ->
+                            authViewModel.registerWithPhone(name, dial, phone, password, confirm, accepted)
+                        },
+                        onUsernameSignIn = { username, password ->
+                            authViewModel.signInWithUsername(username, password)
+                        },
+                        onUsernameRegister = { name, username, password, confirm, accepted ->
+                            authViewModel.registerWithUsername(name, username, password, confirm, accepted)
+                        },
+                        onForgotPassword = { prefill ->
+                            forgotPasswordEmail = prefill
+                            showForgotPasswordDialog = true
+                        },
+                        onOpenTerms = { showTermsDialog = true },
+                        onOpenPrivacy = { showPrivacyDialog = true },
+                        onOpenSupport = { showSupportDialog = true },
+                        onClearMessages = { authViewModel.clearMessages() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = cardAlpha.value
+                                translationY = cardOffsetY.value
+                            }
                     )
                 }
-
-                Spacer(Modifier.height(28.dp))
             }
         }
     }
@@ -343,89 +338,72 @@ fun AuthScreen(
 
 @Composable
 private fun AuthBrandShowcasePane(
-    isRegistrationMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        GestionProOfficialLogoCard(
-            maxHeight = 136.dp,
-            showGoldBorder = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Text(
-            text = "Gestion de Pressing, Laverie et Blanchisserie",
-            style = MaterialTheme.typography.titleMedium,
-            color = Color(0xFFD6E4FF),
-            fontWeight = FontWeight.Medium,
-            softWrap = true
-        )
-
-        // Hero Professional Photography faithful to both Gestion Pro Africa mockups
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-            border = BorderStroke(2.dp, AfricaGold),
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(230.dp)
+                .widthIn(max = 440.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_onboarding_employee),
-                    contentDescription = "Gestionnaire Pressing Pro Africa",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, MidnightNavy.copy(alpha = 0.78f))
+            GestionProOfficialLogoCard(
+                maxHeight = 122.dp,
+                showGoldBorder = true,
+                animated = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("auth_official_logo")
+            )
+
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                border = BorderStroke(1.5.dp, AfricaGold.copy(alpha = 0.75f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_onboarding_employee),
+                        contentDescription = "Gestionnaire Pressing Pro",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, MidnightNavy.copy(alpha = 0.78f))
+                                )
                             )
-                        )
-                )
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = AfricaGold,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(14.dp)
-                ) {
+                    )
                     Text(
                         text = "La gestion professionnelle, simplement.",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MidnightNavy,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        color = AfricaGold,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(16.dp)
                     )
                 }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (isRegistrationMode) {
-                AuthFeatureRow(Icons.Rounded.CheckCircle, "Gérez vos commandes")
-                AuthFeatureRow(Icons.Rounded.People, "Suivez vos clients")
-                AuthFeatureRow(Icons.Rounded.PointOfSale, "Analysez vos revenus")
-                AuthFeatureRow(Icons.Rounded.LocalShipping, "Partout, à tout moment")
-            } else {
-                AuthFeatureRow(Icons.Rounded.Checkroom, "Gérez vos commandes de A à Z")
-                AuthFeatureRow(Icons.Rounded.People, "Suivez vos clients et paiements")
-                AuthFeatureRow(Icons.Rounded.PointOfSale, "Boostez la performance de votre pressing")
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AuthActionCard(
     uiState: AuthUiState,
+    compact: Boolean,
     onSelectMethod: (AuthMethod) -> Unit,
     onToggleRegistration: (Boolean) -> Unit,
     onGoogleSignIn: (switchAccount: Boolean) -> Unit,
@@ -444,7 +422,6 @@ private fun AuthActionCard(
 ) {
     val focusManager = LocalFocusManager.current
 
-    // Form state (preserved across orientation/recomposition)
     var fullName by rememberSaveable { mutableStateOf("") }
     var emailInput by rememberSaveable { mutableStateOf("") }
     var usernameInput by rememberSaveable { mutableStateOf("") }
@@ -458,7 +435,6 @@ private fun AuthActionCard(
     var confirmPasswordInput by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var confirmPasswordVisible by rememberSaveable { mutableStateOf(false) }
-    var rememberMe by rememberSaveable { mutableStateOf(true) }
     var acceptedTerms by rememberSaveable { mutableStateOf(true) }
     var dialDropdownExpanded by remember { mutableStateOf(false) }
 
@@ -470,202 +446,102 @@ private fun AuthActionCard(
         modifier = modifier,
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 22.dp),
+                .padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Airy Header — Zero Fixed Heights, Zero Overlapping
+            // Titre épuré avec transition animée
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SoftBlueContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Checkroom,
-                        contentDescription = null,
-                        tint = RoyalBlue,
-                        modifier = Modifier.size(30.dp)
+                AnimatedContent(
+                    targetState = uiState.isRegistrationMode && uiState.selectedMethod != AuthMethod.GOOGLE,
+                    transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                    label = "auth_title"
+                ) { registering ->
+                    Text(
+                        text = if (registering) "Créer un compte" else "Connexion",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MidnightNavy,
+                        textAlign = TextAlign.Center
                     )
                 }
-
                 Text(
-                    text = if (uiState.isRegistrationMode && uiState.selectedMethod != AuthMethod.GOOGLE) {
-                        "Créer un compte"
-                    } else {
-                        "Connexion"
-                    },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MidnightNavy,
-                    textAlign = TextAlign.Center,
-                    softWrap = true,
-                    modifier = Modifier.fillMaxWidth()
+                    text = "Espace Pressing Pro",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF64748B),
+                    textAlign = TextAlign.Center
                 )
+            }
 
-                Text(
-                    text = "Accédez à votre espace professionnel",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF475569),
-                    textAlign = TextAlign.Center,
-                    softWrap = true,
+            // Sélecteur de méthode épuré (4 onglets tactiles >= 48.dp)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val compactTabs = maxWidth < 360.dp
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFF1F5F9),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                     modifier = Modifier.fillMaxWidth()
-                )
-
-                // Wrapping Brand Badge (never collides with subtitle on narrow phones)
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "GESTION PRO ",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MidnightNavy,
-                            softWrap = true
-                        )
-                        Text(
-                            text = "AFRICA",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = AfricaGold,
-                            softWrap = true
-                        )
-                        Text(
-                            text = " –",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF64748B)
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = RoyalBlue
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            text = "Pressing Pro",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            softWrap = true,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            // 2. Responsive 4-Method Auth Selector (Google / E-mail / Téléphone / Login)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val compactTabs = maxWidth < 400.dp
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFFF1F5F9),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
+                        AuthMethodTab(
+                            label = "Google",
+                            icon = Icons.Rounded.AccountCircle,
+                            selected = uiState.selectedMethod == AuthMethod.GOOGLE,
+                            compact = compactTabs,
+                            onClick = { onSelectMethod(AuthMethod.GOOGLE) },
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            AuthMethodTab(
-                                label = "Google",
-                                icon = Icons.Rounded.AccountCircle,
-                                selected = uiState.selectedMethod == AuthMethod.GOOGLE,
-                                compact = compactTabs,
-                                onClick = { onSelectMethod(AuthMethod.GOOGLE) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("auth_tab_google")
-                            )
-                            AuthMethodTab(
-                                label = "E-mail",
-                                icon = Icons.Rounded.Email,
-                                selected = uiState.selectedMethod == AuthMethod.EMAIL_PASSWORD,
-                                compact = compactTabs,
-                                onClick = { onSelectMethod(AuthMethod.EMAIL_PASSWORD) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("auth_tab_email")
-                            )
-                            AuthMethodTab(
-                                label = "Tél.",
-                                icon = Icons.Rounded.Phone,
-                                selected = uiState.selectedMethod == AuthMethod.PHONE_PASSWORD,
-                                compact = compactTabs,
-                                onClick = { onSelectMethod(AuthMethod.PHONE_PASSWORD) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("auth_tab_phone")
-                            )
-                            AuthMethodTab(
-                                label = "Login",
-                                icon = Icons.Rounded.Badge,
-                                selected = uiState.selectedMethod == AuthMethod.USERNAME_LOGIN,
-                                compact = compactTabs,
-                                onClick = { onSelectMethod(AuthMethod.USERNAME_LOGIN) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("auth_tab_username")
-                            )
-                        }
+                                .weight(1f)
+                                .testTag("auth_tab_google")
+                        )
+                        AuthMethodTab(
+                            label = "E-mail",
+                            icon = Icons.Rounded.Email,
+                            selected = uiState.selectedMethod == AuthMethod.EMAIL_PASSWORD,
+                            compact = compactTabs,
+                            onClick = { onSelectMethod(AuthMethod.EMAIL_PASSWORD) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("auth_tab_email")
+                        )
+                        AuthMethodTab(
+                            label = "Tél.",
+                            icon = Icons.Rounded.Phone,
+                            selected = uiState.selectedMethod == AuthMethod.PHONE_PASSWORD,
+                            compact = compactTabs,
+                            onClick = { onSelectMethod(AuthMethod.PHONE_PASSWORD) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("auth_tab_phone")
+                        )
+                        AuthMethodTab(
+                            label = "Login",
+                            icon = Icons.Rounded.Badge,
+                            selected = uiState.selectedMethod == AuthMethod.USERNAME_LOGIN,
+                            compact = compactTabs,
+                            onClick = { onSelectMethod(AuthMethod.USERNAME_LOGIN) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("auth_tab_username")
+                        )
                     }
                 }
-
-                Text(
-                    text = when (uiState.selectedMethod) {
-                        AuthMethod.GOOGLE -> "Mode recommandé : Compte Google (activé et prêt)"
-                        AuthMethod.EMAIL_PASSWORD -> if (uiState.isEmailProviderDisabled) {
-                            "E-mail / Mot de passe désactivé sur la Console Firebase — utilisez Google Sign-In"
-                        } else {
-                            "Mode actif : E-mail + Mot de passe"
-                        }
-                        AuthMethod.PHONE_PASSWORD -> if (uiState.isEmailProviderDisabled) {
-                            "Téléphone + Mot de passe désactivé sur la Console Firebase — utilisez Google Sign-In"
-                        } else {
-                            "Mode actif : Téléphone (${selectedCountry.dialCode}) + Mot de passe"
-                        }
-                        AuthMethod.USERNAME_LOGIN -> if (uiState.isEmailProviderDisabled) {
-                            "Login + Mot de passe désactivé sur la Console Firebase — utilisez Google Sign-In"
-                        } else {
-                            "Mode actif : Identifiant unique (Login) + Mot de passe"
-                        }
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (uiState.selectedMethod != AuthMethod.GOOGLE && uiState.isEmailProviderDisabled) {
-                        Color(0xFFB45309)
-                    } else {
-                        Color(0xFF475569)
-                    },
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    softWrap = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
 
-            // 3. Inline Feedback Banners (Error / Info)
+            // Messages d'erreur / information uniquement si présents
             AnimatedVisibility(visible = uiState.errorMessage != null) {
                 uiState.errorMessage?.let { err ->
                     Surface(
@@ -678,7 +554,7 @@ private fun AuthActionCard(
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.Top,
@@ -688,16 +564,13 @@ private fun AuthActionCard(
                                     imageVector = Icons.Rounded.ErrorOutline,
                                     contentDescription = null,
                                     tint = CrimsonDanger,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .padding(top = 1.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     text = err,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF991B1B),
                                     fontWeight = FontWeight.Medium,
-                                    softWrap = true,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -720,7 +593,7 @@ private fun AuthActionCard(
                                 ) {
                                     Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Continuer avec Google maintenant", fontWeight = FontWeight.Bold)
+                                    Text("Continuer avec Google", fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -740,23 +613,20 @@ private fun AuthActionCard(
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.Top,
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = null,
                                 tint = EmeraldSuccess,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .padding(top = 1.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = info,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF065F46),
                                 fontWeight = FontWeight.Medium,
-                                softWrap = true,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -764,213 +634,210 @@ private fun AuthActionCard(
                 }
             }
 
-            // 4. Method-Specific Form Content
-            when (uiState.selectedMethod) {
-                AuthMethod.EMAIL_PASSWORD -> {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (uiState.isRegistrationMode) {
-                            AuthTextField(
-                                value = fullName,
-                                onValueChange = { fullName = it; onClearMessages() },
-                                label = "Nom complet *",
-                                placeholder = "Ex. : Kouassi Yao",
-                                leadingIcon = Icons.Rounded.Person,
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Words,
-                                    imeAction = ImeAction.Next
-                                ),
-                                testTag = "auth_fullname_input"
-                            )
-                        }
-
-                        AuthTextField(
-                            value = emailInput,
-                            onValueChange = { emailInput = it; onClearMessages() },
-                            label = "Adresse e-mail *",
-                            placeholder = "contact@monpressing.ci",
-                            leadingIcon = Icons.Rounded.Email,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Email,
-                                imeAction = ImeAction.Next
-                            ),
-                            testTag = "auth_email_input"
-                        )
-
-                        AuthPasswordField(
-                            value = passwordInput,
-                            onValueChange = { passwordInput = it; onClearMessages() },
-                            label = "Mot de passe *",
-                            placeholder = "Entrez votre mot de passe",
-                            visible = passwordVisible,
-                            onToggleVisibility = { passwordVisible = !passwordVisible },
-                            imeAction = if (uiState.isRegistrationMode) ImeAction.Next else ImeAction.Done,
-                            onDone = {
-                                focusManager.clearFocus()
-                                if (!uiState.isLoading && !uiState.isRegistrationMode) {
-                                    onEmailSignIn(emailInput, passwordInput)
-                                }
-                            },
-                            testTag = "auth_password_input"
-                        )
-
-                        if (uiState.isRegistrationMode) {
-                            PasswordStrengthBar(
-                                password = passwordInput,
-                                score = passwordStrength.score,
-                                level = passwordStrength.level
-                            )
-
-                            AuthPasswordField(
-                                value = confirmPasswordInput,
-                                onValueChange = { confirmPasswordInput = it; onClearMessages() },
-                                label = "Confirmer le mot de passe *",
-                                placeholder = "Répétez le mot de passe",
-                                visible = confirmPasswordVisible,
-                                onToggleVisibility = { confirmPasswordVisible = !confirmPasswordVisible },
-                                imeAction = ImeAction.Done,
-                                onDone = {
-                                    focusManager.clearFocus()
-                                    if (!uiState.isLoading) {
-                                        onEmailRegister(fullName, emailInput, passwordInput, confirmPasswordInput, acceptedTerms)
-                                    }
-                                },
-                                testTag = "auth_confirm_password_input"
-                            )
-
-                            AuthTermsCheckbox(
-                                checked = acceptedTerms,
-                                onCheckedChange = { acceptedTerms = it }
-                            )
-                        } else {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+            // Formulaire animé selon la méthode active
+            AnimatedContent(
+                targetState = uiState.selectedMethod,
+                transitionSpec = {
+                    (fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 16 }) togetherWith
+                        fadeOut(tween(150))
+                },
+                label = "auth_method_content"
+            ) { method ->
+                when (method) {
+                    AuthMethod.GOOGLE -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = { onGoogleSignIn(false) },
+                                enabled = !uiState.isLoading,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("google_sign_in_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = RoyalBlue,
+                                    contentColor = Color.White
+                                )
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { rememberMe = !rememberMe }
-                                ) {
-                                    Checkbox(
-                                        checked = rememberMe,
-                                        onCheckedChange = { rememberMe = it },
-                                        colors = CheckboxDefaults.colors(checkedColor = RoyalBlue)
+                                if (uiState.isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.5.dp
                                     )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(stringResource(R.string.auth_connecting_label), fontWeight = FontWeight.Bold)
+                                } else {
+                                    Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(8.dp))
                                     Text(
-                                        text = "Se souvenir de moi",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MidnightNavy,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                                TextButton(
-                                    onClick = { onForgotPassword(emailInput) },
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("auth_forgot_password_button")
-                                ) {
-                                    Text(
-                                        text = "Mot de passe oublié ?",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = RoyalBlue,
+                                        text = stringResource(R.string.auth_google_button),
+                                        style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
-                        }
 
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus()
-                                if (uiState.isRegistrationMode) {
-                                    onEmailRegister(fullName, emailInput, passwordInput, confirmPasswordInput, acceptedTerms)
-                                } else {
-                                    onEmailSignIn(emailInput, passwordInput)
-                                }
-                            },
-                            enabled = !uiState.isLoading,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("auth_email_submit_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = RoyalBlue,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            if (uiState.isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.5.dp
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(stringResource(R.string.auth_connecting_label), fontWeight = FontWeight.Bold)
-                            } else {
-                                Text(
-                                    text = if (uiState.isRegistrationMode) "Créer mon compte" else "Se connecter",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
+                            OutlinedButton(
+                                onClick = { onGoogleSignIn(true) },
+                                enabled = !uiState.isLoading,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("switch_google_account_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, RoyalBlue.copy(alpha = 0.4f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = RoyalBlue)
+                            ) {
+                                Icon(Icons.Rounded.SwitchAccount, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                Text(
+                                    text = stringResource(R.string.auth_switch_google_account),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-
-                        AuthModeToggleRow(
-                            isRegistrationMode = uiState.isRegistrationMode,
-                            onToggle = { onToggleRegistration(!uiState.isRegistrationMode) }
-                        )
-
-                        AuthOrDivider()
-
-                        GoogleQuickActionButton(
-                            isLoading = uiState.isLoading,
-                            onClick = { onGoogleSignIn(false) },
-                            testTag = "auth_google_shortcut_button"
-                        )
                     }
-                }
 
-                AuthMethod.PHONE_PASSWORD -> {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (uiState.isRegistrationMode) {
-                            AuthTextField(
-                                value = fullName,
-                                onValueChange = { fullName = it; onClearMessages() },
-                                label = "Nom complet *",
-                                placeholder = "Ex. : Aminata Koné",
-                                leadingIcon = Icons.Rounded.Person,
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Words,
-                                    imeAction = ImeAction.Next
-                                ),
-                                testTag = "auth_phone_fullname_input"
-                            )
-                        }
-
-                        // Country Dial Code Selector + Local Phone Input
+                    AuthMethod.EMAIL_PASSWORD -> {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = "Indicatif pays & Numéro de téléphone *",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MidnightNavy,
-                                fontWeight = FontWeight.SemiBold
+                            AnimatedVisibility(visible = uiState.isRegistrationMode) {
+                                AuthTextField(
+                                    value = fullName,
+                                    onValueChange = { fullName = it; onClearMessages() },
+                                    label = "Nom complet",
+                                    placeholder = "Ex. : Kouassi Yao",
+                                    leadingIcon = Icons.Rounded.Person,
+                                    keyboardOptions = KeyboardOptions(
+                                        capitalization = KeyboardCapitalization.Words,
+                                        imeAction = ImeAction.Next
+                                    ),
+                                    testTag = "auth_fullname_input"
+                                )
+                            }
+
+                            AuthTextField(
+                                value = emailInput,
+                                onValueChange = { emailInput = it; onClearMessages() },
+                                label = "E-mail",
+                                placeholder = "contact@monpressing.ci",
+                                leadingIcon = Icons.Rounded.Email,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Next
+                                ),
+                                testTag = "auth_email_input"
                             )
+
+                            AuthPasswordField(
+                                value = passwordInput,
+                                onValueChange = { passwordInput = it; onClearMessages() },
+                                label = "Mot de passe",
+                                placeholder = "••••••••",
+                                visible = passwordVisible,
+                                onToggleVisibility = { passwordVisible = !passwordVisible },
+                                imeAction = if (uiState.isRegistrationMode) ImeAction.Next else ImeAction.Done,
+                                onDone = {
+                                    focusManager.clearFocus()
+                                    if (!uiState.isLoading && !uiState.isRegistrationMode) {
+                                        onEmailSignIn(emailInput, passwordInput)
+                                    }
+                                },
+                                testTag = "auth_password_input"
+                            )
+
+                            if (uiState.isRegistrationMode) {
+                                PasswordStrengthBar(password = passwordInput, level = passwordStrength.level)
+
+                                AuthPasswordField(
+                                    value = confirmPasswordInput,
+                                    onValueChange = { confirmPasswordInput = it; onClearMessages() },
+                                    label = "Confirmer le mot de passe",
+                                    placeholder = "••••••••",
+                                    visible = confirmPasswordVisible,
+                                    onToggleVisibility = { confirmPasswordVisible = !confirmPasswordVisible },
+                                    imeAction = ImeAction.Done,
+                                    onDone = {
+                                        focusManager.clearFocus()
+                                        if (!uiState.isLoading) {
+                                            onEmailRegister(fullName, emailInput, passwordInput, confirmPasswordInput, acceptedTerms)
+                                        }
+                                    },
+                                    testTag = "auth_confirm_password_input"
+                                )
+
+                                AuthTermsCheckbox(
+                                    checked = acceptedTerms,
+                                    onCheckedChange = { acceptedTerms = it }
+                                )
+                            } else {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    TextButton(
+                                        onClick = { onForgotPassword(emailInput) },
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("auth_forgot_password_button")
+                                    ) {
+                                        Text(
+                                            text = "Mot de passe oublié ?",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = RoyalBlue,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+
+                            AuthPrimarySubmitButton(
+                                isLoading = uiState.isLoading,
+                                text = if (uiState.isRegistrationMode) "Créer mon compte" else "Se connecter",
+                                testTag = "auth_email_submit_button",
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    if (uiState.isRegistrationMode) {
+                                        onEmailRegister(fullName, emailInput, passwordInput, confirmPasswordInput, acceptedTerms)
+                                    } else {
+                                        onEmailSignIn(emailInput, passwordInput)
+                                    }
+                                }
+                            )
+
+                            AuthModeToggleRow(
+                                isRegistrationMode = uiState.isRegistrationMode,
+                                onToggle = { onToggleRegistration(!uiState.isRegistrationMode) }
+                            )
+                        }
+                    }
+
+                    AuthMethod.PHONE_PASSWORD -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AnimatedVisibility(visible = uiState.isRegistrationMode) {
+                                AuthTextField(
+                                    value = fullName,
+                                    onValueChange = { fullName = it; onClearMessages() },
+                                    label = "Nom complet",
+                                    placeholder = "Ex. : Aminata Koné",
+                                    leadingIcon = Icons.Rounded.Person,
+                                    keyboardOptions = KeyboardOptions(
+                                        capitalization = KeyboardCapitalization.Words,
+                                        imeAction = ImeAction.Next
+                                    ),
+                                    testTag = "auth_phone_fullname_input"
+                                )
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -987,9 +854,9 @@ private fun AuthActionCard(
                                             .testTag("auth_dial_code_selector")
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
                                             Text(
                                                 text = "${selectedCountry.flagEmoji} ${selectedCountry.dialCode}",
@@ -999,9 +866,9 @@ private fun AuthActionCard(
                                             )
                                             Icon(
                                                 imageVector = Icons.Rounded.ArrowDropDown,
-                                                contentDescription = "Choisir l'indicatif pays",
+                                                contentDescription = "Indicatif pays",
                                                 tint = RoyalBlue,
-                                                modifier = Modifier.size(20.dp)
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     }
@@ -1039,6 +906,7 @@ private fun AuthActionCard(
                                         phoneInput = raw.filter { it.isDigit() || it == ' ' || it == '-' || it == '+' }
                                         onClearMessages()
                                     },
+                                    label = { Text("Téléphone") },
                                     placeholder = {
                                         Text(
                                             text = selectedCountry.placeholder,
@@ -1060,49 +928,81 @@ private fun AuthActionCard(
                                         .testTag("auth_phone_input")
                                 )
                             }
-                            Text(
-                                text = "${selectedCountry.flagEmoji} ${selectedCountry.countryName} (${selectedCountry.dialCode}) · Liaison automatique avec votre profil et votre agence",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF64748B),
-                                softWrap = true
-                            )
-                        }
-
-                        AuthPasswordField(
-                            value = passwordInput,
-                            onValueChange = { passwordInput = it; onClearMessages() },
-                            label = "Mot de passe *",
-                            placeholder = "Entrez votre mot de passe",
-                            visible = passwordVisible,
-                            onToggleVisibility = { passwordVisible = !passwordVisible },
-                            imeAction = if (uiState.isRegistrationMode) ImeAction.Next else ImeAction.Done,
-                            onDone = {
-                                focusManager.clearFocus()
-                                if (!uiState.isLoading && !uiState.isRegistrationMode) {
-                                    onPhoneSignIn(selectedCountry.dialCode, phoneInput, passwordInput)
-                                }
-                            },
-                            testTag = "auth_phone_password_input"
-                        )
-
-                        if (uiState.isRegistrationMode) {
-                            PasswordStrengthBar(
-                                password = passwordInput,
-                                score = passwordStrength.score,
-                                level = passwordStrength.level
-                            )
 
                             AuthPasswordField(
-                                value = confirmPasswordInput,
-                                onValueChange = { confirmPasswordInput = it; onClearMessages() },
-                                label = "Confirmer le mot de passe *",
-                                placeholder = "Répétez le mot de passe",
-                                visible = confirmPasswordVisible,
-                                onToggleVisibility = { confirmPasswordVisible = !confirmPasswordVisible },
-                                imeAction = ImeAction.Done,
+                                value = passwordInput,
+                                onValueChange = { passwordInput = it; onClearMessages() },
+                                label = "Mot de passe",
+                                placeholder = "••••••••",
+                                visible = passwordVisible,
+                                onToggleVisibility = { passwordVisible = !passwordVisible },
+                                imeAction = if (uiState.isRegistrationMode) ImeAction.Next else ImeAction.Done,
                                 onDone = {
                                     focusManager.clearFocus()
-                                    if (!uiState.isLoading) {
+                                    if (!uiState.isLoading && !uiState.isRegistrationMode) {
+                                        onPhoneSignIn(selectedCountry.dialCode, phoneInput, passwordInput)
+                                    }
+                                },
+                                testTag = "auth_phone_password_input"
+                            )
+
+                            if (uiState.isRegistrationMode) {
+                                PasswordStrengthBar(password = passwordInput, level = passwordStrength.level)
+
+                                AuthPasswordField(
+                                    value = confirmPasswordInput,
+                                    onValueChange = { confirmPasswordInput = it; onClearMessages() },
+                                    label = "Confirmer le mot de passe",
+                                    placeholder = "••••••••",
+                                    visible = confirmPasswordVisible,
+                                    onToggleVisibility = { confirmPasswordVisible = !confirmPasswordVisible },
+                                    imeAction = ImeAction.Done,
+                                    onDone = {
+                                        focusManager.clearFocus()
+                                        if (!uiState.isLoading) {
+                                            onPhoneRegister(
+                                                fullName,
+                                                selectedCountry.dialCode,
+                                                phoneInput,
+                                                passwordInput,
+                                                confirmPasswordInput,
+                                                acceptedTerms
+                                            )
+                                        }
+                                    },
+                                    testTag = "auth_phone_confirm_password_input"
+                                )
+
+                                AuthTermsCheckbox(
+                                    checked = acceptedTerms,
+                                    onCheckedChange = { acceptedTerms = it }
+                                )
+                            } else {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    TextButton(
+                                        onClick = { onForgotPassword(emailInput) },
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("auth_phone_forgot_password_button")
+                                    ) {
+                                        Text(
+                                            text = "Mot de passe oublié ?",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = RoyalBlue,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+
+                            AuthPrimarySubmitButton(
+                                isLoading = uiState.isLoading,
+                                text = if (uiState.isRegistrationMode) "Créer mon compte" else "Se connecter",
+                                testTag = "auth_phone_submit_button",
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    if (uiState.isRegistrationMode) {
                                         onPhoneRegister(
                                             fullName,
                                             selectedCountry.dialCode,
@@ -1111,373 +1011,119 @@ private fun AuthActionCard(
                                             confirmPasswordInput,
                                             acceptedTerms
                                         )
-                                    }
-                                },
-                                testTag = "auth_phone_confirm_password_input"
-                            )
-
-                            AuthTermsCheckbox(
-                                checked = acceptedTerms,
-                                onCheckedChange = { acceptedTerms = it }
-                            )
-                        } else {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { rememberMe = !rememberMe }
-                                ) {
-                                    Checkbox(
-                                        checked = rememberMe,
-                                        onCheckedChange = { rememberMe = it },
-                                        colors = CheckboxDefaults.colors(checkedColor = RoyalBlue)
-                                    )
-                                    Text(
-                                        text = "Se souvenir de moi",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MidnightNavy,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                                TextButton(
-                                    onClick = { onForgotPassword(emailInput) },
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("auth_phone_forgot_password_button")
-                                ) {
-                                    Text(
-                                        text = "Mot de passe oublié ?",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = RoyalBlue,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus()
-                                if (uiState.isRegistrationMode) {
-                                    onPhoneRegister(
-                                        fullName,
-                                        selectedCountry.dialCode,
-                                        phoneInput,
-                                        passwordInput,
-                                        confirmPasswordInput,
-                                        acceptedTerms
-                                    )
-                                } else {
-                                    onPhoneSignIn(selectedCountry.dialCode, phoneInput, passwordInput)
-                                }
-                            },
-                            enabled = !uiState.isLoading,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("auth_phone_submit_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = RoyalBlue,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            if (uiState.isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.5.dp
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(stringResource(R.string.auth_connecting_label), fontWeight = FontWeight.Bold)
-                            } else {
-                                Text(
-                                    text = if (uiState.isRegistrationMode) {
-                                        "Créer avec ce numéro"
                                     } else {
-                                        "Se connecter par téléphone"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        AuthModeToggleRow(
-                            isRegistrationMode = uiState.isRegistrationMode,
-                            onToggle = { onToggleRegistration(!uiState.isRegistrationMode) }
-                        )
-
-                        AuthOrDivider()
-
-                        GoogleQuickActionButton(
-                            isLoading = uiState.isLoading,
-                            onClick = { onGoogleSignIn(false) },
-                            testTag = "auth_phone_google_shortcut_button"
-                        )
-                    }
-                }
-
-                AuthMethod.GOOGLE -> {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = SoftBlueContainer,
-                            border = BorderStroke(1.dp, RoyalBlue.copy(alpha = 0.22f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(RoyalBlue.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.VerifiedUser,
-                                        contentDescription = null,
-                                        tint = RoyalBlue,
-                                        modifier = Modifier.size(22.dp)
-                                    )
+                                        onPhoneSignIn(selectedCountry.dialCode, phoneInput, passwordInput)
+                                    }
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Connexion Cloud Google sécurisée",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MidnightNavy,
-                                        softWrap = true
-                                    )
-                                    Text(
-                                        text = "Rattachement automatique à votre entreprise, votre agence isolée et votre rôle.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF475569),
-                                        softWrap = true
-                                    )
-                                }
-                            }
-                        }
-
-                        Button(
-                            onClick = { onGoogleSignIn(false) },
-                            enabled = !uiState.isLoading,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("google_sign_in_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = RoyalBlue,
-                                contentColor = Color.White
                             )
-                        ) {
-                            if (uiState.isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.5.dp
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(stringResource(R.string.auth_connecting_label), fontWeight = FontWeight.Bold)
-                            } else {
-                                Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(22.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.auth_google_button),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
-                        }
 
-                        OutlinedButton(
-                            onClick = { onGoogleSignIn(true) },
-                            enabled = !uiState.isLoading,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("switch_google_account_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, RoyalBlue.copy(alpha = 0.45f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = RoyalBlue)
-                        ) {
-                            Icon(Icons.Rounded.SwitchAccount, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.auth_switch_google_account),
-                                fontWeight = FontWeight.SemiBold,
-                                softWrap = true
+                            AuthModeToggleRow(
+                                isRegistrationMode = uiState.isRegistrationMode,
+                                onToggle = { onToggleRegistration(!uiState.isRegistrationMode) }
                             )
                         }
                     }
-                }
 
-                AuthMethod.USERNAME_LOGIN -> {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (uiState.isRegistrationMode) {
+                    AuthMethod.USERNAME_LOGIN -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AnimatedVisibility(visible = uiState.isRegistrationMode) {
+                                AuthTextField(
+                                    value = fullName,
+                                    onValueChange = { fullName = it; onClearMessages() },
+                                    label = "Nom complet",
+                                    placeholder = "Ex. : Kouassi Yao",
+                                    leadingIcon = Icons.Rounded.Person,
+                                    keyboardOptions = KeyboardOptions(
+                                        capitalization = KeyboardCapitalization.Words,
+                                        imeAction = ImeAction.Next
+                                    ),
+                                    testTag = "auth_username_fullname_input"
+                                )
+                            }
+
                             AuthTextField(
-                                value = fullName,
-                                onValueChange = { fullName = it; onClearMessages() },
-                                label = "Nom complet *",
-                                placeholder = "Ex. : Kouassi Yao",
-                                leadingIcon = Icons.Rounded.Person,
+                                value = usernameInput,
+                                onValueChange = { usernameInput = it.filter { c -> !c.isWhitespace() }.take(32); onClearMessages() },
+                                label = "Identifiant",
+                                placeholder = "ex. pressing.cocody",
+                                leadingIcon = Icons.Rounded.Badge,
                                 keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Words,
+                                    keyboardType = KeyboardType.Ascii,
                                     imeAction = ImeAction.Next
                                 ),
-                                testTag = "auth_username_fullname_input"
+                                testTag = "auth_username_input"
                             )
-                        }
 
-                        AuthTextField(
-                            value = usernameInput,
-                            onValueChange = { usernameInput = it.filter { c -> !c.isWhitespace() }.take(32); onClearMessages() },
-                            label = "Identifiant de connexion (Login) *",
-                            placeholder = "ex. pressing.cocody",
-                            leadingIcon = Icons.Rounded.Badge,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Ascii,
-                                imeAction = ImeAction.Next
-                            ),
-                            testTag = "auth_username_input"
-                        )
-
-                        AuthPasswordField(
-                            value = passwordInput,
-                            onValueChange = { passwordInput = it; onClearMessages() },
-                            label = "Mot de passe *",
-                            placeholder = "Entrez votre mot de passe",
-                            visible = passwordVisible,
-                            onToggleVisibility = { passwordVisible = !passwordVisible },
-                            imeAction = if (uiState.isRegistrationMode) ImeAction.Next else ImeAction.Done,
-                            onDone = {
-                                focusManager.clearFocus()
-                                if (!uiState.isLoading && !uiState.isRegistrationMode) {
-                                    onUsernameSignIn(usernameInput, passwordInput)
-                                }
-                            },
-                            testTag = "auth_username_password_input"
-                        )
-
-                        if (uiState.isRegistrationMode) {
-                            PasswordStrengthBar(
-                                password = passwordInput,
-                                score = passwordStrength.score,
-                                level = passwordStrength.level
-                            )
                             AuthPasswordField(
-                                value = confirmPasswordInput,
-                                onValueChange = { confirmPasswordInput = it; onClearMessages() },
-                                label = "Confirmer le mot de passe *",
-                                placeholder = "Confirmez votre mot de passe",
-                                visible = confirmPasswordVisible,
-                                onToggleVisibility = { confirmPasswordVisible = !confirmPasswordVisible },
-                                imeAction = ImeAction.Done,
+                                value = passwordInput,
+                                onValueChange = { passwordInput = it; onClearMessages() },
+                                label = "Mot de passe",
+                                placeholder = "••••••••",
+                                visible = passwordVisible,
+                                onToggleVisibility = { passwordVisible = !passwordVisible },
+                                imeAction = if (uiState.isRegistrationMode) ImeAction.Next else ImeAction.Done,
                                 onDone = {
                                     focusManager.clearFocus()
-                                    if (!uiState.isLoading) {
-                                        onUsernameRegister(fullName, usernameInput, passwordInput, confirmPasswordInput, acceptedTerms)
+                                    if (!uiState.isLoading && !uiState.isRegistrationMode) {
+                                        onUsernameSignIn(usernameInput, passwordInput)
                                     }
                                 },
-                                testTag = "auth_username_confirm_input"
+                                testTag = "auth_username_password_input"
                             )
-                            AuthTermsCheckbox(
-                                checked = acceptedTerms,
-                                onCheckedChange = { acceptedTerms = it },
-                                onOpenTerms = onOpenTerms,
-                                onOpenPrivacy = onOpenPrivacy
-                            )
-                        }
 
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus()
-                                if (uiState.isRegistrationMode) {
-                                    onUsernameRegister(fullName, usernameInput, passwordInput, confirmPasswordInput, acceptedTerms)
-                                } else {
-                                    onUsernameSignIn(usernameInput, passwordInput)
-                                }
-                            },
-                            enabled = !uiState.isLoading,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .testTag("auth_username_submit_button"),
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = RoyalBlue,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            if (uiState.isLoading) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.5.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Text("Traitement...", fontWeight = FontWeight.Bold)
-                            } else {
-                                Text(
-                                    text = if (uiState.isRegistrationMode) "S'inscrire" else "Se connecter",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
+                            if (uiState.isRegistrationMode) {
+                                PasswordStrengthBar(password = passwordInput, level = passwordStrength.level)
+
+                                AuthPasswordField(
+                                    value = confirmPasswordInput,
+                                    onValueChange = { confirmPasswordInput = it; onClearMessages() },
+                                    label = "Confirmer le mot de passe",
+                                    placeholder = "••••••••",
+                                    visible = confirmPasswordVisible,
+                                    onToggleVisibility = { confirmPasswordVisible = !confirmPasswordVisible },
+                                    imeAction = ImeAction.Done,
+                                    onDone = {
+                                        focusManager.clearFocus()
+                                        if (!uiState.isLoading) {
+                                            onUsernameRegister(fullName, usernameInput, passwordInput, confirmPasswordInput, acceptedTerms)
+                                        }
+                                    },
+                                    testTag = "auth_username_confirm_input"
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+
+                                AuthTermsCheckbox(
+                                    checked = acceptedTerms,
+                                    onCheckedChange = { acceptedTerms = it }
+                                )
                             }
+
+                            AuthPrimarySubmitButton(
+                                isLoading = uiState.isLoading,
+                                text = if (uiState.isRegistrationMode) "Créer mon compte" else "Se connecter",
+                                testTag = "auth_username_submit_button",
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    if (uiState.isRegistrationMode) {
+                                        onUsernameRegister(fullName, usernameInput, passwordInput, confirmPasswordInput, acceptedTerms)
+                                    } else {
+                                        onUsernameSignIn(usernameInput, passwordInput)
+                                    }
+                                }
+                            )
+
+                            AuthModeToggleRow(
+                                isRegistrationMode = uiState.isRegistrationMode,
+                                onToggle = { onToggleRegistration(!uiState.isRegistrationMode) }
+                            )
                         }
-
-                        AuthModeToggleRow(
-                            isRegistrationMode = uiState.isRegistrationMode,
-                            onToggle = { onToggleRegistration(!uiState.isRegistrationMode) }
-                        )
-
-                        AuthOrDivider()
-
-                        GoogleQuickActionButton(
-                            isLoading = uiState.isLoading,
-                            onClick = { onGoogleSignIn(false) },
-                            testTag = "auth_username_google_shortcut_button"
-                        )
                     }
                 }
             }
 
-            // 5. Public Registration Security Notice + Support Action
-            if (uiState.isRegistrationMode && uiState.selectedMethod != AuthMethod.GOOGLE) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = SoftBlueContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "L'inscription crée exclusivement un compte Administrateur Pressing (PRESSING_ADMIN). Les rôles Gestionnaires sont créés depuis votre espace sécurisé.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MidnightNavy,
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-            }
-
+            // Liens légaux et assistance discrets
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
@@ -1487,56 +1133,69 @@ private fun AuthActionCard(
                     onClick = onOpenTerms,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("CGU", style = MaterialTheme.typography.labelMedium, color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                    Text("CGU", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B), fontWeight = FontWeight.SemiBold)
                 }
-                Text("·", color = Color(0xFF94A3B8))
+                Text("·", color = Color(0xFFCBD5E1))
                 TextButton(
                     onClick = onOpenPrivacy,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Confidentialité", style = MaterialTheme.typography.labelMedium, color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                    Text("Confidentialité", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B), fontWeight = FontWeight.SemiBold)
                 }
-                Text("·", color = Color(0xFF94A3B8))
+                Text("·", color = Color(0xFFCBD5E1))
                 TextButton(
                     onClick = onOpenSupport,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("auth_contact_support_button")
                 ) {
-                    Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Assistance", style = MaterialTheme.typography.labelMedium, color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                    Text("Aide", style = MaterialTheme.typography.labelSmall, color = RoyalBlue, fontWeight = FontWeight.SemiBold)
                 }
             }
+        }
+    }
+}
 
-            // 6. Security Trust Strip
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFFF1F5F9),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = RoyalBlue,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Sécurisé, fiable et accessible 24h/24 et 7j/7",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MidnightNavy,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        softWrap = true
-                    )
-                }
-            }
+@Composable
+private fun AuthPrimarySubmitButton(
+    isLoading: Boolean,
+    text: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = !isLoading,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .testTag(testTag),
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = RoyalBlue,
+            contentColor = Color.White
+        )
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                color = Color.White,
+                strokeWidth = 2.5.dp
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(stringResource(R.string.auth_connecting_label), fontWeight = FontWeight.Bold)
+        } else {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
@@ -1550,10 +1209,21 @@ private fun AuthMethodTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) RoyalBlue else Color.Transparent,
+        animationSpec = tween(200),
+        label = "tab_bg_$label"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) Color.White else MidnightNavy,
+        animationSpec = tween(200),
+        label = "tab_fg_$label"
+    )
+
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) RoyalBlue else Color.Transparent,
+        shape = RoundedCornerShape(10.dp),
+        color = bgColor,
         modifier = modifier.heightIn(min = 48.dp)
     ) {
         if (compact) {
@@ -1574,7 +1244,7 @@ private fun AuthMethodTab(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) Color.White else MidnightNavy,
+                    color = contentColor,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1584,7 +1254,7 @@ private fun AuthMethodTab(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1592,13 +1262,13 @@ private fun AuthMethodTab(
                     imageVector = icon,
                     contentDescription = null,
                     tint = if (selected) Color.White else RoyalBlueDark,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(16.dp)
                 )
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) Color.White else MidnightNavy,
+                    color = contentColor,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1672,7 +1342,7 @@ private fun AuthPasswordField(
             ) {
                 Icon(
                     imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    contentDescription = if (visible) "Masquer le mot de passe" else "Afficher le mot de passe",
+                    contentDescription = if (visible) "Masquer" else "Afficher",
                     tint = Color(0xFF475569)
                 )
             }
@@ -1696,7 +1366,6 @@ private fun AuthPasswordField(
 @Composable
 private fun PasswordStrengthBar(
     password: String,
-    score: Int,
     level: PasswordStrengthLevel
 ) {
     if (password.isEmpty()) return
@@ -1711,10 +1380,10 @@ private fun PasswordStrengthBar(
         PasswordStrengthLevel.STRONG, PasswordStrengthLevel.VERY_STRONG -> EmeraldSuccess
     }
     val strengthLabelFr = when (level) {
-        PasswordStrengthLevel.WEAK -> "Force : Faible"
-        PasswordStrengthLevel.MEDIUM -> "Force : Moyenne"
-        PasswordStrengthLevel.STRONG -> "Force : Forte"
-        PasswordStrengthLevel.VERY_STRONG -> "Force : Très forte"
+        PasswordStrengthLevel.WEAK -> "Faible"
+        PasswordStrengthLevel.MEDIUM -> "Moyen"
+        PasswordStrengthLevel.STRONG -> "Fort"
+        PasswordStrengthLevel.VERY_STRONG -> "Très fort"
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1729,7 +1398,7 @@ private fun PasswordStrengthBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(6.dp)
+                        .height(5.dp)
                         .clip(RoundedCornerShape(50))
                         .background(if (idx < activeSegments) color else Color(0xFFE2E8F0))
                 )
@@ -1747,29 +1416,26 @@ private fun PasswordStrengthBar(
 @Composable
 private fun AuthTermsCheckbox(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    onOpenTerms: () -> Unit = {},
-    onOpenPrivacy: () -> Unit = {}
+    onCheckedChange: (Boolean) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onCheckedChange(!checked) },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                colors = CheckboxDefaults.colors(checkedColor = RoyalBlue)
-            )
-            Text(
-                text = "J'accepte les Conditions d'utilisation et la Politique de confidentialité de GESTION PRO AFRICA. *",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF334155),
-                softWrap = true
-            )
-        }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable { onCheckedChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = CheckboxDefaults.colors(checkedColor = RoyalBlue)
+        )
+        Text(
+            text = "J'accepte les CGU et la Politique de confidentialité",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(0xFF334155),
+            softWrap = true
+        )
     }
 }
 
@@ -1785,9 +1451,10 @@ private fun AuthModeToggleRow(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = if (isRegistrationMode) "Vous avez déjà un compte ?" else "Nouveau sur Pressing Pro ?",
+            text = if (isRegistrationMode) "Déjà un compte ?" else "Pas encore de compte ?",
             style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF475569)
+            color = Color(0xFF475569),
+            modifier = Modifier.align(Alignment.CenterVertically)
         )
         TextButton(
             onClick = onToggle,
@@ -1806,139 +1473,6 @@ private fun AuthModeToggleRow(
 }
 
 @Composable
-private fun AuthOrDivider() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFFE2E8F0))
-        Text(
-            text = "ou",
-            style = MaterialTheme.typography.labelMedium,
-            color = Color(0xFF64748B),
-            fontWeight = FontWeight.Medium
-        )
-        HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFFE2E8F0))
-    }
-}
-
-@Composable
-private fun GoogleQuickActionButton(
-    isLoading: Boolean,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = !isLoading,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 50.dp)
-            .testTag(testTag),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.2.dp, RoyalBlue.copy(alpha = 0.45f)),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MidnightNavy)
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.AccountCircle,
-            contentDescription = null,
-            tint = RoyalBlue,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.auth_google_button),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            softWrap = true
-        )
-    }
-}
-
-@Composable
-private fun AuthMobileFeatureCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = Color.White.copy(alpha = 0.11f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(RoyalBlue),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = AfricaGoldBright,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    softWrap = true
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFD6E4FF),
-                    softWrap = true
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AuthFeatureRow(icon: ImageVector, label: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(RoyalBlue.copy(alpha = 0.35f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = AfricaGoldBright, modifier = Modifier.size(20.dp))
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White,
-            fontWeight = FontWeight.Medium,
-            softWrap = true,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
 private fun ForgotPasswordDialog(
     initialEmail: String,
     isLoading: Boolean,
@@ -1952,7 +1486,7 @@ private fun ForgotPasswordDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Réinitialiser le mot de passe",
+                text = "Mot de passe oublié",
                 fontWeight = FontWeight.Bold,
                 color = MidnightNavy
             )
@@ -1960,7 +1494,7 @@ private fun ForgotPasswordDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Saisissez l'adresse e-mail associée à votre compte Pressing Pro pour recevoir un lien de réinitialisation sécurisé. Si votre compte a été créé uniquement par numéro de téléphone, contactez votre Directeur d'agence.",
+                    text = "Entrez votre e-mail pour recevoir un lien de réinitialisation.",
                     style = MaterialTheme.typography.bodyMedium,
                     softWrap = true
                 )
@@ -1970,7 +1504,7 @@ private fun ForgotPasswordDialog(
                         resetEmail = it
                         localError = null
                     },
-                    label = { Text("Adresse e-mail") },
+                    label = { Text("E-mail") },
                     placeholder = { Text("contact@monpressing.ci") },
                     singleLine = true,
                     isError = localError != null,
@@ -2001,7 +1535,7 @@ private fun ForgotPasswordDialog(
                     .heightIn(min = 48.dp)
                     .testTag("forgot_password_confirm_button")
             ) {
-                Text("Envoyer le lien", fontWeight = FontWeight.Bold)
+                Text("Envoyer", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

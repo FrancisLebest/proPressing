@@ -878,3 +878,104 @@ object DefaultCatalogTemplates {
         ServiceItem(name = "Lavage au kilogramme", category = "Repassage & Laverie", treatmentType = "Blanchisserie au kg", billingUnit = "KG", unitPrice = 1000L, expressPrice = 1500L, delayHours = 24L)
     )
 }
+
+/**
+ * Option de service supplémentaire proposée lors de l'enregistrement d'une commande
+ * en plus du lavage et du repassage standard.
+ */
+data class SupplementaryServiceOption(
+    val id: String,
+    val name: String,
+    val description: String,
+    val unitPriceFcfa: Long
+)
+
+object SupplementaryServiceCatalog {
+    const val GARMENT_SERVICE_TAG = "Service supplémentaire"
+
+    val defaultOptions: List<SupplementaryServiceOption> = listOf(
+        SupplementaryServiceOption(
+            id = "DETACHAGE",
+            name = "Détachage intensif",
+            description = "Traitement ciblé des taches tenaces (huile, vin, encre, maquillage)",
+            unitPriceFcfa = 500L
+        ),
+        SupplementaryServiceOption(
+            id = "DESINFECTION",
+            name = "Désinfection & Vapeur",
+            description = "Assainissement antibactérien haute température sans abîmer les fibres",
+            unitPriceFcfa = 750L
+        ),
+        SupplementaryServiceOption(
+            id = "PARFUMAGE",
+            name = "Parfumage longue durée",
+            description = "Brume textile fraîcheur & adoucissant luxe",
+            unitPriceFcfa = 300L
+        ),
+        SupplementaryServiceOption(
+            id = "AMIDONNAGE",
+            name = "Amidonnage / Apprêt",
+            description = "Tenue ferme et soignée pour bazins, boubous, cols et chemises",
+            unitPriceFcfa = 400L
+        ),
+        SupplementaryServiceOption(
+            id = "IMPERMEABILISATION",
+            name = "Imperméabilisation textile",
+            description = "Protection déperlante anti-pluie et anti-taches pour vestes/manteaux",
+            unitPriceFcfa = 1000L
+        ),
+        SupplementaryServiceOption(
+            id = "CINTRE_HOUSSE",
+            name = "Cintre & Housse luxe",
+            description = "Présentation sur cintre renforcé avec housse de protection anti-poussière",
+            unitPriceFcfa = 500L
+        ),
+        SupplementaryServiceOption(
+            id = "RAVIVAGE_COULEUR",
+            name = "Ravivage blanc & couleurs",
+            description = "Traitement éclat optique et protection des teintes vives",
+            unitPriceFcfa = 600L
+        ),
+        SupplementaryServiceOption(
+            id = "RETOUCHE_EXPRESS",
+            name = "Petite retouche / Bouton",
+            description = "Recouture de bouton ou petit ourlet express avant repassage",
+            unitPriceFcfa = 800L
+        )
+    )
+
+    fun computeTotal(selectedQuantities: Map<String, Long>): Long =
+        defaultOptions.sumOf { opt ->
+            val qty = (selectedQuantities[opt.id] ?: 0L).coerceAtLeast(0L)
+            qty * opt.unitPriceFcfa
+        }
+
+    fun selectedCount(selectedQuantities: Map<String, Long>): Long =
+        defaultOptions.sumOf { opt -> (selectedQuantities[opt.id] ?: 0L).coerceAtLeast(0L) }
+
+    fun toOrderGarmentItems(selectedQuantities: Map<String, Long>): List<OrderGarmentItem> =
+        defaultOptions.mapNotNull { opt ->
+            val qty = (selectedQuantities[opt.id] ?: 0L).coerceAtLeast(0L)
+            if (qty <= 0L) null
+            else OrderGarmentItem(
+                garmentName = opt.name,
+                serviceName = GARMENT_SERVICE_TAG,
+                fabric = "Option",
+                soilLevel = "Standard",
+                notes = opt.description,
+                quantity = qty,
+                unitPrice = opt.unitPriceFcfa,
+                lineTotal = qty * opt.unitPriceFcfa,
+                barcode = "SUP-${opt.id.take(6)}"
+            )
+        }
+
+    fun formatObservationsNote(selectedQuantities: Map<String, Long>): String {
+        val parts = defaultOptions.mapNotNull { opt ->
+            val qty = (selectedQuantities[opt.id] ?: 0L).coerceAtLeast(0L)
+            if (qty <= 0L) null else "${opt.name} x$qty"
+        }
+        return if (parts.isEmpty()) "" else "Services supplémentaires : ${parts.joinToString(", ")}"
+    }
+}
+

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -146,7 +147,9 @@ fun RolesPermissionsScreen(
     BackHandler { onBack() }
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var inspectedRole by remember { mutableStateOf(activeSession.role) }
+    var inspectedRole by remember(activeSession.isSuperAdmin, activeSession.role) {
+        mutableStateOf(if (activeSession.isSuperAdmin) WorkspaceRole.DIRECTEUR else activeSession.role)
+    }
 
     val currentPermissions = rolePermissionsMap[inspectedRole]
         ?: RolePermissionMatrix.defaultPermissionsFor(inspectedRole)
@@ -596,40 +599,82 @@ fun RolesPermissionsScreen(
                                         )
                                     }
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        OutlinedTextField(
-                                            value = maxDisbursementText,
-                                            onValueChange = { maxDisbursementText = it.filter { c -> c.isDigit() }.take(8) },
-                                            label = { Text("Plafond décaissement") },
-                                            enabled = isDirector,
-                                            singleLine = true,
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        OutlinedTextField(
-                                            value = startHourText,
-                                            onValueChange = { startHourText = it.filter { c -> c.isDigit() }.take(2) },
-                                            label = { Text("Début (h)") },
-                                            enabled = isDirector,
-                                            singleLine = true,
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.width(86.dp)
-                                        )
-                                        OutlinedTextField(
-                                            value = endHourText,
-                                            onValueChange = { endHourText = it.filter { c -> c.isDigit() }.take(2) },
-                                            label = { Text("Fin (h)") },
-                                            enabled = isDirector,
-                                            singleLine = true,
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.width(86.dp)
-                                        )
+                                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                        if (maxWidth < 460.dp) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                OutlinedTextField(
+                                                    value = maxDisbursementText,
+                                                    onValueChange = { maxDisbursementText = it.filter { c -> c.isDigit() }.take(8) },
+                                                    label = { Text("Plafond décaissement (${company.currency})") },
+                                                    enabled = isDirector,
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    OutlinedTextField(
+                                                        value = startHourText,
+                                                        onValueChange = { startHourText = it.filter { c -> c.isDigit() }.take(2) },
+                                                        label = { Text("Début (h)") },
+                                                        enabled = isDirector,
+                                                        singleLine = true,
+                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    OutlinedTextField(
+                                                        value = endHourText,
+                                                        onValueChange = { endHourText = it.filter { c -> c.isDigit() }.take(2) },
+                                                        label = { Text("Fin (h)") },
+                                                        enabled = isDirector,
+                                                        singleLine = true,
+                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                OutlinedTextField(
+                                                    value = maxDisbursementText,
+                                                    onValueChange = { maxDisbursementText = it.filter { c -> c.isDigit() }.take(8) },
+                                                    label = { Text("Plafond décaissement") },
+                                                    enabled = isDirector,
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                OutlinedTextField(
+                                                    value = startHourText,
+                                                    onValueChange = { startHourText = it.filter { c -> c.isDigit() }.take(2) },
+                                                    label = { Text("Début (h)") },
+                                                    enabled = isDirector,
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.width(86.dp)
+                                                )
+                                                OutlinedTextField(
+                                                    value = endHourText,
+                                                    onValueChange = { endHourText = it.filter { c -> c.isDigit() }.take(2) },
+                                                    label = { Text("Fin (h)") },
+                                                    enabled = isDirector,
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.width(86.dp)
+                                                )
+                                            }
+                                        }
                                     }
 
                                     Row(
@@ -637,7 +682,12 @@ fun RolesPermissionsScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Autoriser paiement différé", style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            text = "Autoriser paiement différé",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                            softWrap = true
+                                        )
                                         Switch(checked = allowDeferred, enabled = isDirector, onCheckedChange = { allowDeferred = it })
                                     }
                                     Row(
@@ -645,7 +695,12 @@ fun RolesPermissionsScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Autoriser clôture Z de caisse", style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            text = "Autoriser clôture Z de caisse",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                            softWrap = true
+                                        )
                                         Switch(checked = allowCashClose, enabled = isDirector, onCheckedChange = { allowCashClose = it })
                                     }
 
@@ -896,7 +951,7 @@ fun RolesPermissionsScreen(
                                                                     selectedLabelColor = Color.White,
                                                                     selectedLeadingIconColor = Color.White
                                                                 ),
-                                                                modifier = Modifier.heightIn(min = 32.dp)
+                                                                modifier = Modifier.heightIn(min = 48.dp)
                                                             )
                                                         }
                                                     }
@@ -1045,27 +1100,51 @@ fun RolesPermissionsScreen(
                                             )
                                         }
                                     }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        OutlinedTextField(
-                                            value = reqRef,
-                                            onValueChange = { reqRef = it.take(40) },
-                                            label = { Text("Référence") },
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        OutlinedTextField(
-                                            value = reqAmount,
-                                            onValueChange = { reqAmount = it.filter { c -> c.isDigit() }.take(8) },
-                                            label = { Text("Montant (${company.currency})") },
-                                            singleLine = true,
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                        if (maxWidth < 380.dp) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedTextField(
+                                                    value = reqRef,
+                                                    onValueChange = { reqRef = it.take(40) },
+                                                    label = { Text("Référence") },
+                                                    singleLine = true,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                                OutlinedTextField(
+                                                    value = reqAmount,
+                                                    onValueChange = { reqAmount = it.filter { c -> c.isDigit() }.take(8) },
+                                                    label = { Text("Montant (${company.currency})") },
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        } else {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                OutlinedTextField(
+                                                    value = reqRef,
+                                                    onValueChange = { reqRef = it.take(40) },
+                                                    label = { Text("Référence") },
+                                                    singleLine = true,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                OutlinedTextField(
+                                                    value = reqAmount,
+                                                    onValueChange = { reqAmount = it.filter { c -> c.isDigit() }.take(8) },
+                                                    label = { Text("Montant (${company.currency})") },
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
                                     }
                                     OutlinedTextField(
                                         value = reqReason,
@@ -1135,7 +1214,9 @@ fun RolesPermissionsScreen(
                                             Text(
                                                 text = req.operationEnum().labelFr,
                                                 style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                                softWrap = true
                                             )
                                             GPAApprovalStatusChip(status = status)
                                         }
@@ -1239,10 +1320,10 @@ fun RolesPermissionsScreen(
                                     modifier = Modifier.padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Row(
+                                    FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         RoleBadgeChip(role = inspectedRole)
                                         Surface(shape = RoundedCornerShape(50), color = SoftBlueContainer) {
@@ -1254,6 +1335,15 @@ fun RolesPermissionsScreen(
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                             )
                                         }
+                                    }
+                                    if (activeSession.isSuperAdmin) {
+                                        Text(
+                                            text = "Contrôle hiérarchique Super-Admin : vous pouvez accorder ou révoquer librement chaque droit pour tous les rôles.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = RoyalBlue,
+                                            fontWeight = FontWeight.SemiBold,
+                                            softWrap = true
+                                        )
                                     }
                                     Text(
                                         text = inspectedRole.descriptionFr,
@@ -1305,7 +1395,8 @@ fun RolesPermissionsScreen(
                                         HorizontalDivider()
                                         perms.forEachIndexed { idx, perm ->
                                             val granted = perm in currentPermissions
-                                            val locked = inspectedRole == WorkspaceRole.DIRECTEUR &&
+                                            val locked = !activeSession.isSuperAdmin &&
+                                                inspectedRole == WorkspaceRole.DIRECTEUR &&
                                                 (perm == AccessPermission.EDIT_PRIVILEGE_MATRIX || perm == AccessPermission.MANAGE_USERS_AND_ROLES)
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -1358,9 +1449,19 @@ fun RolesPermissionsScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
                                             Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(20.dp))
-                                            Text("Journal d'audit sécurité", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = RoyalBlue)
+                                            Text(
+                                                "Journal d'audit sécurité",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = RoyalBlue,
+                                                softWrap = true
+                                            )
                                         }
                                         Surface(shape = RoundedCornerShape(50), color = SoftBlueContainer) {
                                             Text(
@@ -1395,7 +1496,13 @@ fun RolesPermissionsScreen(
                                                         horizontalArrangement = Arrangement.SpaceBetween,
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Text("${ev.actor} (${ev.roleLabel})", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                                        Text(
+                                                            "${ev.actor} (${ev.roleLabel})",
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                                            softWrap = true
+                                                        )
                                                         Surface(
                                                             shape = RoundedCornerShape(50),
                                                             color = if (ev.allowed) EmeraldContainer else CrimsonContainer

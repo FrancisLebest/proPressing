@@ -10,6 +10,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -696,13 +699,16 @@ fun ProfileHubScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.Center
                         ) {
                             Text(
                                 text = userProfile.displayLabel,
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.weight(1f, fill = false).padding(end = 4.dp),
+                                softWrap = true
                             )
                             IconButton(
                                 onClick = {
@@ -710,7 +716,7 @@ fun ProfileHubScreen(
                                     showEditNameDialog = true
                                 },
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("profile_edit_name_btn")
                             ) {
                                 Icon(Icons.Rounded.Edit, contentDescription = "Modifier mon nom", tint = RoyalBlue, modifier = Modifier.size(18.dp))
@@ -722,7 +728,7 @@ fun ProfileHubScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(8.dp))
-                        RoleBadgeChip(role = activeSession.role)
+                        RoleBadgeChip(role = activeSession.role, isSuperAdmin = activeSession.isSuperAdmin)
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = "${company.companyName} · ${activeSession.scopeLabel()}",
@@ -753,9 +759,11 @@ fun ProfileHubScreen(
                             fontWeight = FontWeight.Bold,
                             color = RoyalBlue
                         )
-                        Row(
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val options = listOf(
                                 Triple(AppThemeMode.SYSTEM, "Système", Icons.Rounded.SettingsBrightness),
@@ -769,7 +777,7 @@ fun ProfileHubScreen(
                                     leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                     label = { Text(label, maxLines = 1) },
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .widthIn(min = 96.dp)
                                         .heightIn(min = 48.dp)
                                         .testTag("theme_mode_${mode.name}")
                                 )

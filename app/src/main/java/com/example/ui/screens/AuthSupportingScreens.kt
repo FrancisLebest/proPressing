@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,8 +17,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -51,7 +58,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -148,6 +157,12 @@ fun EmailVerificationScreen(
     onSignOut: () -> Unit
 ) {
     var cooldownSeconds by remember { mutableIntStateOf(60) }
+    val enterAlpha = remember { Animatable(0f) }
+    val enterScale = remember { Animatable(0.94f) }
+    LaunchedEffect(Unit) {
+        enterAlpha.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
+        enterScale.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
+    }
     LaunchedEffect(cooldownSeconds) {
         if (cooldownSeconds > 0) {
             delay(1000L)
@@ -159,13 +174,17 @@ fun EmailVerificationScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(MidnightNavy, DeepNavySurface)))
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 460.dp),
+                .widthIn(max = 460.dp)
+                .alpha(enterAlpha.value)
+                .scale(enterScale.value),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {
@@ -186,14 +205,14 @@ fun EmailVerificationScreen(
                     Icon(Icons.Rounded.MarkEmailRead, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(34.dp))
                 }
                 Text(
-                    text = "Vérifiez votre adresse e-mail",
+                    text = "Vérifiez votre e-mail",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = MidnightNavy,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Un lien de confirmation sécurisé a été envoyé à $email. Ouvrez-le puis appuyez sur le bouton ci-dessous.",
+                    text = "Lien envoyé à $email. Validez-le puis continuez.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFF475569),
                     textAlign = TextAlign.Center
@@ -257,17 +276,28 @@ fun AccountStatusGuardScreen(
     onPrimaryAction: () -> Unit,
     onContactSupport: () -> Unit
 ) {
+    val enterAlpha = remember { Animatable(0f) }
+    val enterScale = remember { Animatable(0.94f) }
+    LaunchedEffect(Unit) {
+        enterAlpha.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
+        enterScale.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(MidnightNavy, DeepNavySurface)))
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 460.dp),
+                .widthIn(max = 460.dp)
+                .alpha(enterAlpha.value)
+                .scale(enterScale.value),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {

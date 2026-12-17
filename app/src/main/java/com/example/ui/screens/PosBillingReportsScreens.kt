@@ -62,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -69,6 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -220,9 +222,9 @@ fun PosCashRegisterScreen(
                                     color = MaterialTheme.colorScheme.primaryContainer
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text("${item.quantity}x ${item.garmentName}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                         IconButton(
@@ -233,9 +235,9 @@ fun PosCashRegisterScreen(
                                                     cart.removeAt(idx)
                                                 }
                                             },
-                                            modifier = Modifier.size(22.dp)
+                                            modifier = Modifier.minimumInteractiveComponentSize()
                                         ) {
-                                            Icon(Icons.Rounded.Remove, contentDescription = "Retirer", modifier = Modifier.size(14.dp))
+                                            Icon(Icons.Rounded.Remove, contentDescription = "Retirer", modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -820,11 +822,21 @@ fun ReportsAnalyticsScreen(
         }
     ) { inner ->
         Column(modifier = Modifier.fillMaxSize().padding(inner)) {
-            TabRow(selectedTabIndex = selectedTab) {
-                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Ventes") })
-                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Stocks") })
-                Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Clients") })
-                Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text("Finances") })
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val reportTabs = listOf("Ventes", "Stocks", "Clients", "Finances")
+                if (maxWidth < 380.dp) {
+                    ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
+                        reportTabs.forEachIndexed { idx, lbl ->
+                            Tab(selected = selectedTab == idx, onClick = { selectedTab = idx }, text = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                        }
+                    }
+                } else {
+                    TabRow(selectedTabIndex = selectedTab) {
+                        reportTabs.forEachIndexed { idx, lbl ->
+                            Tab(selected = selectedTab == idx, onClick = { selectedTab = idx }, text = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                        }
+                    }
+                }
             }
 
             LazyColumn(
@@ -841,24 +853,26 @@ fun ReportsAnalyticsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(
                                     text = "Analytique consolidée · ${company.companyName}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = MidnightNavy
+                                    color = MidnightNavy,
+                                    softWrap = true
                                 )
                                 Text(
                                     text = activeSession.scopeLabel(),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = RoyalBlue
+                                    color = RoyalBlue,
+                                    softWrap = true
                                 )
                             }
-                            RoleBadgeChip(role = activeSession.role)
+                            RoleBadgeChip(role = activeSession.role, isSuperAdmin = activeSession.isSuperAdmin)
                         }
                     }
                 }

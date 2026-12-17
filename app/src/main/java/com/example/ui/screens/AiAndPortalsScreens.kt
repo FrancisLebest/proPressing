@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -753,25 +754,51 @@ fun SaasAdminScreen(
                                 Text("Révoquer immédiatement la session d'assistance", color = CrimsonDanger, fontWeight = FontWeight.Bold)
                             }
                         } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = supportTicketId,
-                                    onValueChange = { supportTicketId = it.take(30) },
-                                    label = { Text("N° Ticket") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.width(132.dp)
-                                )
-                                OutlinedTextField(
-                                    value = supportReason,
-                                    onValueChange = { supportReason = it.take(180) },
-                                    label = { Text("Motif obligatoire") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f)
-                                )
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                if (maxWidth < 380.dp) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = supportTicketId,
+                                            onValueChange = { supportTicketId = it.take(30) },
+                                            label = { Text("N° Ticket") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        OutlinedTextField(
+                                            value = supportReason,
+                                            onValueChange = { supportReason = it.take(180) },
+                                            label = { Text("Motif obligatoire") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = supportTicketId,
+                                            onValueChange = { supportTicketId = it.take(30) },
+                                            label = { Text("N° Ticket") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.width(132.dp)
+                                        )
+                                        OutlinedTextField(
+                                            value = supportReason,
+                                            onValueChange = { supportReason = it.take(180) },
+                                            label = { Text("Motif obligatoire") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 listOf(15, 30, 60).forEach { mins ->
                                     FilterChip(
                                         selected = supportDurationMin == mins,
@@ -826,11 +853,17 @@ fun SaasAdminScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(ag, fontWeight = FontWeight.SemiBold, color = MidnightNavy)
+                                Text(
+                                    ag,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MidnightNavy,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    softWrap = true
+                                )
                                 Text("$agOrders cmd", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = RoyalBlue)
                             }
                         }
@@ -918,6 +951,7 @@ fun SaasAdminScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -926,7 +960,8 @@ fun SaasAdminScreen(
                                 text = "Réabonnement en ligne GeniusPay",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MidnightNavy
+                                color = MidnightNavy,
+                                softWrap = true
                             )
                         }
                         Surface(

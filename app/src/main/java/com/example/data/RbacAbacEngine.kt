@@ -389,6 +389,49 @@ object AuthorizationEngine {
     }
 
     /**
+     * Enforces strict hierarchical privilege administration:
+     * - Super-Admin (rank 1000) is the highest authority and grants/revokes access across all tenant roles.
+     * - Directeur (rank 100) with EDIT_PRIVILEGE_MATRIX governs subordinate tenant roles, while critical
+     *   core administration locks remain protected unless reviewed by Super-Admin.
+     * - Subordinate roles can never grant privileges equal to or above their rank nor non-delegable rights.
+     */
+    fun canGrantOrModifyPrivileges(
+        actor: ActiveRoleSession,
+        targetRole: WorkspaceRole,
+        targetPermission: AccessPermission? = null
+    ): AuthorizationDecision {
+        if (!actor.isSuperAdmin && !actor.has(AccessPermission.EDIT_PRIVILEGE_MATRIX)) {
+            return AuthorizationDecision.Denied(
+                "Privilège requis : seuls le Super-Admin ou un Directeur autorisé peuvent accorder des droits."
+            )
+        }
+        if (actor.isSuperAdmin) {
+            return AuthorizationDecision.Allowed
+        }
+        if (targetRole.privilegeRank >= actor.effectivePrivilegeRank) {
+            if (targetRole == WorkspaceRole.DIRECTEUR && actor.role == WorkspaceRole.DIRECTEUR) {
+                if (targetPermission == AccessPermission.EDIT_PRIVILEGE_MATRIX ||
+                    targetPermission == AccessPermission.MANAGE_USERS_AND_ROLES
+                ) {
+                    return AuthorizationDecision.Denied(
+                        "Ce privilège critique de direction est protégé et relève du Super-Admin."
+                    )
+                }
+                return AuthorizationDecision.Allowed
+            }
+            return AuthorizationDecision.Denied(
+                "Hiérarchie RBAC : impossible de modifier les privilèges d'un rôle supérieur ou égal."
+            )
+        }
+        if (actor.role != WorkspaceRole.DIRECTEUR && targetPermission != null && targetPermission in nonDelegablePermissions) {
+            return AuthorizationDecision.Denied(
+                "Privilège non délégable : réservé au Super-Admin ou au Directeur Général."
+            )
+        }
+        return AuthorizationDecision.Allowed
+    }
+
+    /**
      * Checks whether a user can perform an action under ABAC context
      * (account status, subscription status, agency isolation, access hours, overrides).
      */
@@ -592,5 +635,55 @@ object AuthorizationEngine {
             return AuthorizationDecision.Denied("Approbation invalidée suite à une modification du contenu.")
         }
         return AuthorizationDecision.Allowed
+    }
+
+    fun resolvePolicyForSession(
+        session: ActiveRoleSession,
+        policies: List<ManagerAccessPolicy>,
+        employees: List<EmployeeRecord> = emptyList()
+    ): ManagerAccessPolicy? {
+        if (session.isSuperAdmin || session.role == WorkspaceRole.DIRECTEUR) return null
+        val matchedEmp = employees.firstOrNull {
+            it.active && it.fullName.trim().equals(session.operatorName.trim(), ignoreCase = true)
+        }
+        return policies.firstOrNull { pol ->
+            (matchedEmp != null && matchedEmp.id.isNotBlank() && pol.employeeId == matchedEmp.id) ||
+                pol.employeeName.trim().equals(session.operatorName.trim(), ignoreCase = true)
+        }
+    }
+
+    fun checkSubscriptionWriteAllowed(
+        subscriptionStatus: String,
+        isSuperAdmin: Boolean,
+        isBillingAction: Boolean = false
+    ): AuthorizationDecision {
+        if (!isSuperAdmin && !isBillingAction && subscriptionStatus.equals("SUSPENDED", ignoreCase = true)) {
+            return AuthorizationDecision.Denied(
+                "Abonnement suspendu : renouvelez votre formule dans Administration SaaS pour reprendre les opérations."
+            )
+        }
+        return AuthorizationDecision.Allowed
+    }
+
+    fun computeTodayOperationTotalFcfa(
+        transactions: List<AccountingEntry>,
+        agencyName: String? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long {
+        val calNow = java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val yearNow = calNow.get(java.util.Calendar.YEAR)
+        val dayNow = calNow.get(java.util.Calendar.DAY_OF_YEAR)
+        val calEntry = java.util.Calendar.getInstance()
+        return transactions.filter { entry ->
+            val typeMatch = entry.entryType == "EXPENSE" || entry.entryType == "REFUND"
+            val agencyMatch = agencyName.isNullOrBlank() ||
+                entry.agencyName.isBlank() ||
+                entry.agencyName.equals(agencyName, ignoreCase = true)
+            val createdMs = entry.createdAt?.toDate()?.time ?: nowMillis
+            calEntry.timeInMillis = createdMs
+            val sameDay = calEntry.get(java.util.Calendar.YEAR) == yearNow &&
+                calEntry.get(java.util.Calendar.DAY_OF_YEAR) == dayNow
+            typeMatch && agencyMatch && sameDay
+        }.sumOf { it.amount.coerceAtLeast(0L) }
     }
 }

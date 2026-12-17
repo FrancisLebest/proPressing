@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,8 +13,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -44,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -63,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -175,7 +180,10 @@ fun QuotesScreen(
             TopAppBar(
                 title = { Text("Devis & Simulateur de Tarifs", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour", tint = Color.White)
                     }
                 },
@@ -235,9 +243,18 @@ fun QuotesScreen(
                             }
                         }
                         OutlinedTextField(value = clientName, onValueChange = { clientName = it }, label = { Text("Nom client / Entreprise") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = clientPhone, onValueChange = { clientPhone = it }, label = { Text("WhatsApp / Tél") }, modifier = Modifier.weight(1.2f), singleLine = true)
-                            OutlinedTextField(value = validityDaysStr, onValueChange = { validityDaysStr = it.filter { ch -> ch.isDigit() } }, label = { Text("Validité (j)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(0.8f), singleLine = true)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            if (maxWidth < 360.dp) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(value = clientPhone, onValueChange = { clientPhone = it }, label = { Text("WhatsApp / Tél") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    OutlinedTextField(value = validityDaysStr, onValueChange = { validityDaysStr = it.filter { ch -> ch.isDigit() } }, label = { Text("Validité (j)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(value = clientPhone, onValueChange = { clientPhone = it }, label = { Text("WhatsApp / Tél") }, modifier = Modifier.weight(1.2f), singleLine = true)
+                                    OutlinedTextField(value = validityDaysStr, onValueChange = { validityDaysStr = it.filter { ch -> ch.isDigit() } }, label = { Text("Validité (j)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(0.8f), singleLine = true)
+                                }
+                            }
                         }
                     }
                 }
@@ -289,19 +306,28 @@ fun QuotesScreen(
                                         Text("${line.treatment} · ${formatMoney(line.unitPrice, currency)}", style = MaterialTheme.typography.bodySmall)
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(onClick = {
-                                            if (line.quantity > 1L) lines[idx] = line.copy(quantity = line.quantity - 1L)
-                                        }, modifier = Modifier.size(32.dp)) {
-                                            Icon(Icons.Rounded.Remove, contentDescription = "Moins", modifier = Modifier.size(16.dp))
+                                        IconButton(
+                                            onClick = {
+                                                if (line.quantity > 1L) lines[idx] = line.copy(quantity = line.quantity - 1L)
+                                            },
+                                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Remove, contentDescription = "Moins", modifier = Modifier.size(18.dp))
                                         }
                                         Text("${line.quantity}", fontWeight = FontWeight.Bold)
-                                        IconButton(onClick = {
-                                            lines[idx] = line.copy(quantity = line.quantity + 1L)
-                                        }, modifier = Modifier.size(32.dp)) {
-                                            Icon(Icons.Rounded.Add, contentDescription = "Plus", modifier = Modifier.size(16.dp))
+                                        IconButton(
+                                            onClick = {
+                                                lines[idx] = line.copy(quantity = line.quantity + 1L)
+                                            },
+                                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Add, contentDescription = "Plus", modifier = Modifier.size(18.dp))
                                         }
-                                        IconButton(onClick = { lines.removeAt(idx) }, modifier = Modifier.size(32.dp)) {
-                                            Icon(Icons.Rounded.Delete, contentDescription = "Retirer", tint = CrimsonDanger, modifier = Modifier.size(16.dp))
+                                        IconButton(
+                                            onClick = { lines.removeAt(idx) },
+                                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = "Retirer", tint = CrimsonDanger, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
@@ -323,9 +349,18 @@ fun QuotesScreen(
                             Text("Traitement Express (+${company.expressSurchargePercent.toInt()}%)")
                             Switch(checked = expressMode, onCheckedChange = { expressMode = it })
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = discountPercentStr, onValueChange = { discountPercentStr = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Remise (%)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
-                            OutlinedTextField(value = deliveryFeeStr, onValueChange = { deliveryFeeStr = it.filter { ch -> ch.isDigit() } }, label = { Text("Livraison ($currency)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            if (maxWidth < 360.dp) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(value = discountPercentStr, onValueChange = { discountPercentStr = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Remise (%)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    OutlinedTextField(value = deliveryFeeStr, onValueChange = { deliveryFeeStr = it.filter { ch -> ch.isDigit() } }, label = { Text("Livraison ($currency)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(value = discountPercentStr, onValueChange = { discountPercentStr = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Remise (%)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
+                                    OutlinedTextField(value = deliveryFeeStr, onValueChange = { deliveryFeeStr = it.filter { ch -> ch.isDigit() } }, label = { Text("Livraison ($currency)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
+                                }
+                            }
                         }
                         HorizontalDivider()
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -338,7 +373,11 @@ fun QuotesScreen(
                             )
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Button(
                                 onClick = {
                                     if (clientPhone.filter { it.isDigit() }.length >= 8) {
@@ -349,24 +388,26 @@ fun QuotesScreen(
                                 },
                                 enabled = lines.isNotEmpty(),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(1f, fill = false)
+                                    .heightIn(min = 48.dp)
                                     .testTag("quote_send_whatsapp_button"),
                                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess)
                             ) {
                                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("WhatsApp")
+                                Text("WhatsApp", maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = { printHtmlDocument(context, "Devis_$quoteRef", buildQuoteHtml()) },
                                 enabled = lines.isNotEmpty(),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(1f, fill = false)
+                                    .heightIn(min = 48.dp)
                                     .testTag("quote_print_pdf_button")
                             ) {
                                 Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("PDF / Imprimer")
+                                Text("PDF / Imprimer", maxLines = 1)
                             }
                         }
                     }
@@ -377,7 +418,7 @@ fun QuotesScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MarketingScreen(
     company: CompanyConfig,
@@ -411,7 +452,10 @@ fun MarketingScreen(
             TopAppBar(
                 title = { Text("Fidélité & Marketing WhatsApp", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour", tint = Color.White)
                     }
                 },
@@ -420,10 +464,21 @@ fun MarketingScreen(
         }
     ) { inner ->
         Column(modifier = Modifier.fillMaxSize().padding(inner)) {
-            TabRow(selectedTabIndex = selectedTab) {
-                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Relances") })
-                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Fidélité") })
-                Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Promos") })
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val mTabs = listOf("Relances", "Fidélité", "Promos")
+                if (maxWidth < 360.dp) {
+                    ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
+                        mTabs.forEachIndexed { idx, lbl ->
+                            Tab(selected = selectedTab == idx, onClick = { selectedTab = idx }, text = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                        }
+                    }
+                } else {
+                    TabRow(selectedTabIndex = selectedTab) {
+                        mTabs.forEachIndexed { idx, lbl ->
+                            Tab(selected = selectedTab == idx, onClick = { selectedTab = idx }, text = { Text(lbl, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                        }
+                    }
+                }
             }
 
             LazyColumn(
@@ -439,15 +494,15 @@ fun MarketingScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Campagnes & Relances · ${clients.size} clients", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MidnightNavy)
-                                Text(activeSession.scopeLabel(), style = MaterialTheme.typography.labelSmall, color = RoyalBlue)
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text("Campagnes & Relances · ${clients.size} clients", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MidnightNavy, softWrap = true)
+                                Text(activeSession.scopeLabel(), style = MaterialTheme.typography.labelSmall, color = RoyalBlue, softWrap = true)
                             }
-                            RoleBadgeChip(role = activeSession.role)
+                            RoleBadgeChip(role = activeSession.role, isSuperAdmin = activeSession.isSuperAdmin)
                         }
                     }
                 }
@@ -471,13 +526,13 @@ fun MarketingScreen(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
-                                    Row(
+                                    FlowRow(
                                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("${order.orderNumber} · ${order.clientName}", fontWeight = FontWeight.Bold)
+                                        Column(modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)) {
+                                            Text("${order.orderNumber} · ${order.clientName}", fontWeight = FontWeight.Bold, softWrap = true)
                                             Text("Reste à régler : ${formatMoney(order.remainingAmount, currency)}", style = MaterialTheme.typography.bodySmall, color = RoyalBlue)
                                         }
                                         Button(
@@ -485,6 +540,7 @@ fun MarketingScreen(
                                                 val msg = "Bonjour ${order.clientName}, votre commande ${order.orderNumber} chez ${company.companyName} est PRÊTE ! Horaires : ${company.openingHours}. Reste à régler : ${formatMoney(order.remainingAmount, currency)}."
                                                 openWhatsAppIntent(context, order.clientPhone, msg)
                                             },
+                                            modifier = Modifier.heightIn(min = 48.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess)
                                         ) { Text("Notifier") }
                                     }
@@ -503,20 +559,21 @@ fun MarketingScreen(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                     border = BorderStroke(1.dp, AmberWarning)
                                 ) {
-                                    Row(
+                                    FlowRow(
                                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("${order.clientName} (${order.orderNumber})", fontWeight = FontWeight.Bold)
+                                        Column(modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)) {
+                                            Text("${order.clientName} (${order.orderNumber})", fontWeight = FontWeight.Bold, softWrap = true)
                                             Text("Solde dû : ${formatMoney(order.remainingAmount, currency)}", style = MaterialTheme.typography.bodySmall, color = CrimsonDanger, fontWeight = FontWeight.SemiBold)
                                         }
                                         OutlinedButton(
                                             onClick = {
                                                 val msg = "Bonjour ${order.clientName}, rappel amical de ${company.companyName} concernant le solde de ${formatMoney(order.remainingAmount, currency)} sur la commande ${order.orderNumber}. Paiement possible par Orange Money, MTN MoMo, Wave ou Espèces."
                                                 openWhatsAppIntent(context, order.clientPhone, msg)
-                                            }
+                                            },
+                                            modifier = Modifier.heightIn(min = 48.dp)
                                         ) { Text("Relancer") }
                                     }
                                 }
@@ -548,20 +605,21 @@ fun MarketingScreen(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
-                                    Row(
+                                    FlowRow(
                                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(cli.fullName, fontWeight = FontWeight.Bold)
+                                        Column(modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)) {
+                                            Text(cli.fullName, fontWeight = FontWeight.Bold, softWrap = true)
                                             Text("${cli.loyaltyPoints} points · Remise ${cli.discountPercent.toInt()}%", style = MaterialTheme.typography.bodySmall, color = EmeraldSuccess)
                                         }
                                         OutlinedButton(
                                             onClick = {
                                                 val msg = "Bravo ${cli.fullName} ! Vous cumulez ${cli.loyaltyPoints} points fidélité chez ${company.companyName}. Profitez de votre récompense lors de votre prochain dépôt !"
                                                 openWhatsAppIntent(context, cli.whatsapp.ifBlank { cli.phone }, msg)
-                                            }
+                                            },
+                                            modifier = Modifier.heightIn(min = 48.dp)
                                         ) { Text("Féliciter") }
                                     }
                                 }
@@ -581,8 +639,8 @@ fun MarketingScreen(
                                     promoTemplates.forEach { (title, body) ->
                                         OutlinedButton(
                                             onClick = { customPromoMessage = body },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) { Text(title) }
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        ) { Text(title, softWrap = true) }
                                     }
                                     OutlinedTextField(
                                         value = customPromoMessage,
@@ -593,12 +651,12 @@ fun MarketingScreen(
                                     )
                                     Button(
                                         onClick = { shareTextIntent(context, "Campagne ${company.companyName}", customPromoMessage) },
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue)
                                     ) {
                                         Icon(Icons.Rounded.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Diffuser la campagne (WhatsApp / SMS)")
+                                        Text("Diffuser la campagne (WhatsApp / SMS)", softWrap = true)
                                     }
                                 }
                             }
@@ -631,7 +689,10 @@ fun HelpCenterScreen(
             TopAppBar(
                 title = { Text("Centre d'aide & FAQ", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour", tint = Color.White)
                     }
                 },
